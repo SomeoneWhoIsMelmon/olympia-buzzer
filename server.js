@@ -1010,8 +1010,18 @@ io.on('connection', socket => {
     const media = room.introMedia[12 + index];
     if (!media) return ack({ ok: false, error: `Chưa có media TT${index + 1}Ans trong Database.` });
     if (!media.type.startsWith('image/')) return ack({ ok: false, error: 'Media đáp án phải là ảnh.' });
-    io.to(`${room.code}:projector`).emit('projector:speed:answer-media', { name: media.name, type: media.type, data: media.data });
-    ack({ ok: true });
+    if (!speedProjectorSockets(room)?.size) return ack({ ok: false, error: 'Chưa có máy chiếu kết nối vào phòng.' });
+    const timeout = 20_000;
+    const image = { name: media.name, type: media.type, data: media.data, expiresAt: Date.now() + timeout };
+    io.to(`${room.code}:projector`).timeout(timeout).emit('projector:speed:answer-media', image, (error, responses) => {
+      const displayed = responses.filter(response => response?.ok).length;
+      if (!displayed) {
+        const message = responses.find(response => response?.error)?.error;
+        return ack({ ok: false, error: message || 'Máy chiếu chưa xác nhận hiển thị ảnh đáp án.' });
+      }
+      const warning = error || displayed < responses.length ? 'Một số máy chiếu chưa hiển thị được ảnh đáp án.' : null;
+      ack({ ok: true, warning });
+    });
   });
   socket.on('host:obstacle:verdict', ({ row, verdict } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);

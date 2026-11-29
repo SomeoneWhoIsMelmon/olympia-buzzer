@@ -757,6 +757,7 @@ body,body.player-active{background:#000040;}
 .projector-speed-mode .question-display:not(.round-media-active) .projector-speed-media-area{position:absolute;inset:0;pointer-events:none;}
 .projector-speed-mode .question-display.round-media-active .projector-speed-media-area{width:var(--speed-media-width);height:var(--speed-media-height);aspect-ratio:16 / 9;}
 .projector-speed-answer-overlay{position:absolute;inset:0;z-index:2;box-sizing:border-box;width:100%;height:100%;object-fit:contain;border:4px solid #fff;background:var(--projector-question-bg,#000040);}
+.projector-active:not(.projector-answer-reveal) .projector-speed-answer-overlay{visibility:visible;}
 .projector-speed-media-area .question-display-media{height:100%;}
 .projector-speed-question-timer-box{position:absolute;right:clamp(10px,2vw,24px);bottom:clamp(10px,2vw,24px);z-index:3;pointer-events:none;}
 .projector-speed-question-timer-box .projector-question-timer{opacity:.75;}

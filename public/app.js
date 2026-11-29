@@ -410,34 +410,67 @@ $('bonusOpenQuestion').addEventListener('click',async()=>{
  const audioResult=await emitAck('host:opening:audio',{type:'speedQuestionOpen'});
  if(!audioResult.ok)toast(audioResult.error);
 });
-for(let index=0;index<4;index++)$(`openAnsTT${index+1}`).addEventListener('click',async()=>{
+const speedAnswerButtons=Array.from({length:4},(_,index)=>$(`openAnsTT${index+1}`));
+for(const [index,control] of speedAnswerButtons.entries())control.addEventListener('click',async()=>{
+ if(!socket.connected||hostConnectionId!==socket.id)return toast('Đang kết nối lại vào phòng Host.');
  if(!confirm(`Bạn có muốn hiện đáp án Tăng tốc ${index+1} không?`))return;
- const result=await emitAck('host:speed:answer-media',{index});
- if(!result.ok)return toast(result.error);
- const button=$('revealLatestAnswers');
- const resumeSilently=button.dataset.projectorOpen==='true'||button.dataset.resumeSilently==='true';
- resetAnswerRevealControl();
- if(resumeSilently)button.dataset.resumeSilently='true';
+ const reveal=$('revealLatestAnswers');
+ const questionId=latest?.speedQuestion?.id;
+ const controls=[...speedAnswerButtons,reveal];
+ controls.forEach(button=>{button.disabled=true;});
+ try{
+  const result=await socket.timeout(22000).emitWithAck('host:speed:answer-media',{index});
+  if(!result.ok)return toast(result.error);
+  if(latest?.roundMode!=='speed'||latest.speedQuestion?.id!==questionId)return;
+  const resumeSilently=reveal.dataset.projectorOpen==='true'||reveal.dataset.resumeSilently==='true';
+  resetAnswerRevealControl();
+  if(resumeSilently)reveal.dataset.resumeSilently='true';
+  if(result.warning)toast(result.warning);
+ }catch{
+  toast('Không nhận được xác nhận hiển thị ảnh đáp án.');
+ }finally{
+  controls.forEach(button=>{button.disabled=false;});
+ }
 });
 let projectorSpeedAnswerUrl=null;
+let projectorSpeedAnswerGeneration=0;
 let projectorSpeedAnswersSuspended=false;
 function hideProjectorSpeedAnswer(){
+ projectorSpeedAnswerGeneration++;
  $('projectorView').querySelector('.projector-speed-answer-overlay')?.remove();
  if(projectorSpeedAnswerUrl){URL.revokeObjectURL(projectorSpeedAnswerUrl);projectorSpeedAnswerUrl=null;}
 }
-socket.on('projector:speed:answer-media',media=>{
- if(role!=='projector'||latest?.roundMode!=='speed'||!media?.type?.startsWith('image/')||!media.data)return;
+socket.on('projector:speed:answer-media',async(media,ack=()=>{})=>{
+ if(role!=='projector'||latest?.roundMode!=='speed'||!media?.type?.startsWith('image/')||!media.data)return ack({ok:false});
+ const generation=++projectorSpeedAnswerGeneration;
+ const url=URL.createObjectURL(new Blob([media.data],{type:media.type}));
+ const image=document.createElement('img');
+ image.className='projector-speed-answer-overlay';image.alt=media.name||'Đáp án Tăng tốc';image.src=url;
+ try{
+  await image.decode();
+ }catch{
+  URL.revokeObjectURL(url);
+  return ack({ok:false,error:'Máy chiếu không mở được tệp ảnh đáp án.'});
+ }
+ if(generation!==projectorSpeedAnswerGeneration||latest?.roundMode!=='speed'||displayNow()>=media.expiresAt){
+  URL.revokeObjectURL(url);
+  return ack({ok:false});
+ }
+ if($('projectorVideoOverlay').open){
+  URL.revokeObjectURL(url);
+  return ack({ok:false,error:'Hãy đóng cửa sổ media trên máy chiếu trước khi mở ảnh đáp án.'});
+ }
+ hideProjectorSpeedAnswer();
+ projectorSpeedAnswerUrl=url;
+ $('projectorPlayerQuestionMedia').parentElement.append(image);
+ renderPlayerQuestion(latest);
  const answers=$('answerRevealDialog');
  if(answers.open){
   projectorSpeedAnswersSuspended=true;
   answers.close();
   document.body.classList.remove('projector-answer-reveal');
  }
- hideProjectorSpeedAnswer();
- projectorSpeedAnswerUrl=URL.createObjectURL(new Blob([media.data],{type:media.type}));
- const image=document.createElement('img');
- image.className='projector-speed-answer-overlay';image.alt=media.name||'Đáp án Tăng tốc';image.src=projectorSpeedAnswerUrl;
- $('projectorPlayerQuestionMedia').parentElement.append(image);
+ ack({ok:true});
 });
 function updateHostRoundButtons(round){
  $('hostView').querySelectorAll('[data-host-round]').forEach(button=>{
@@ -1448,13 +1481,14 @@ function renderPlayerQuestion(state){
  const media=state.speedQuestion?.id&&state.speedQuestion.id===activeRoundMedia?.id?activeRoundMedia:null;
  const speed=state.roundMode==='speed',question=state.question||'';
  const hasQuestion=Boolean(question.trim()),hasMedia=Boolean(media?.url);
+ const hasMediaLayout=hasMedia||Boolean(projector&&speed&&projectorSpeedAnswerUrl);
  if(!projector)renderPlayerObstacleBoard(state);
- display.classList.toggle('hidden',speed&&!hasQuestion&&!hasMedia);
- display.classList.toggle('round-media-active',hasMedia);
+ display.classList.toggle('hidden',speed&&!hasQuestion&&!hasMediaLayout);
+ display.classList.toggle('round-media-active',hasMediaLayout);
  display.classList.toggle('speed-question-waiting',speed);
  text.classList.toggle('hidden',speed&&!hasQuestion);
  text.textContent=question;
- if(projector&&hasMedia)requestAnimationFrame(fitProjectorSpeedLayout);
+ if(projector&&hasMediaLayout)requestAnimationFrame(fitProjectorSpeedLayout);
  if(!projector)requestAnimationFrame(fitPlayerQuestion);
  container.classList.toggle('hidden',!hasMedia);
  if(!media){
