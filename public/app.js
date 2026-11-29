@@ -566,8 +566,9 @@ $('speedQuestionSelect').addEventListener('change',async()=>{
 });
 function setMediaDatabaseMode(enabled){$('hostDatabase').classList.toggle('media-only',enabled);$('introMediaSlots').classList.toggle('hidden',!enabled);$('databaseViewTitle').textContent=enabled?'MEDIADATABASE':'DATABASE CÂU HỎI';$('databaseViewDescription').textContent=enabled?'Các media được lưu trong phòng thi.':'Ngân hàng câu hỏi riêng của phòng này; dữ liệu chỉ tồn tại trong phiên chạy máy chủ.';$('speedQuestionSlots').querySelectorAll('.database-speed-card h2').forEach((heading,index)=>{heading.textContent=enabled?`Media ${index+1}`:`Tăng tốc ${index+1}`;});}
 const projectorGradientPicker=$('projectorGradientPicker');
+const defaultProjectorQuestionGradient='peach-blossom';
 function syncProjectorGradientPicker(state){
- const gradient=state?.projectorQuestionGradient??'blue';
+ const gradient=state?.projectorQuestionGradient??defaultProjectorQuestionGradient;
  projectorGradientPicker.querySelectorAll('input').forEach(input=>{input.checked=input.value===gradient;});
 }
 projectorGradientPicker.addEventListener('change',async event=>{
@@ -1095,12 +1096,12 @@ function renderProjectorAnswers(answers){
  const sorted=answers.filter(item=>item&&typeof item.name==='string'&&typeof item.answer==='string'&&Number.isFinite(item.elapsedMs))
   .slice().sort((a,b)=>a.elapsedMs-b.elapsedMs||(a.submittedAt||0)-(b.submittedAt||0));
  const players=latest?scoreboardPlayers(latest):[];
- const alreadyGraded=sorted.some(item=>typeof item.gradedCorrect==='boolean');
+ const alreadyGraded=latest?.answersGraded||sorted.some(item=>typeof item.gradedCorrect==='boolean');
  if(players.length<=4){
   const submittedIds=new Set(sorted.map(item=>item.id).filter(Boolean));
   for(const player of players){
    if(player.latestAnswer&&submittedIds.has(player.latestAnswer.id))continue;
-   sorted.push({name:player.name,answer:'',elapsedMs:0,unanswered:true,gradedCorrect:alreadyGraded?false:null});
+   sorted.push({name:player.name,answer:'',elapsedMs:0});
   }
  }
  const list=$('revealedAnswers');list.replaceChildren();
@@ -1116,8 +1117,11 @@ function renderProjectorAnswers(answers){
   const content=document.createElement('div');content.className='revealed-answer-body';
   const answer=document.createElement('p');answer.className='revealed-answer-text';
   const time=document.createElement('time');time.className='revealed-answer-time';
+  const unanswered=!item?.answer.trim();
+  if(unanswered)card.dataset.unanswered='true';
+  card.classList.toggle('incorrect',item?.gradedCorrect===false||Boolean(alreadyGraded&&unanswered));
   if(item){
-   card.dataset.answerId=item.id||'';if(item.unanswered)card.dataset.unanswered='true';card.classList.toggle('incorrect',item.gradedCorrect===false);
+   card.dataset.answerId=item.id||'';
    name.textContent=item.name;answer.textContent=item.answer;
    time.textContent=(Math.max(0,item.elapsedMs)/1000).toFixed(2).padStart(5,'0');
   }else card.classList.add('is-empty');
@@ -1189,10 +1193,15 @@ $('answerForm').addEventListener('submit',async e=>{e.preventDefault();if(!playe
 $('answerInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('answerForm').requestSubmit();}});
 function formatElapsed(ms){const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000),x=ms%1000;return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(x).padStart(3,'0')}`;}
 let latestHostAnswers=[];
+function updateGradeAnswersButton(){
+ const canGrade=latestHostAnswers.length
+  ? latestHostAnswers.some(answer=>typeof answer.gradedCorrect!=='boolean')
+  : !latest?.answersGraded;
+ $('gradeAnswers').disabled=!['obstacle','speed'].includes(latest?.roundMode)||!canGrade;
+}
 socket.on('answers:update',answers=>{if(!Array.isArray(answers)||answers.length===0){selectedHostAnswerIds.clear();gradedHostAnswers.clear();resetAnswerRevealControl();}renderAnswers(answers);});
 socket.on('projector:volume',({volume}={})=>{setProjectorVolume(volume);if(latest&&Number.isFinite(volume))latest.projectorVolume=volume;});
-function renderAnswers(answers=[]){const latestByPlayer=new Map();for(const a of answers){const old=latestByPlayer.get(a.playerId);if(!old||a.submittedAt>=old.submittedAt)latestByPlayer.set(a.playerId,a);}latestHostAnswers=[...latestByPlayer.values()].sort((a,b)=>a.elapsedMs-b.elapsedMs);$('answerCount').textContent=`${latestHostAnswers.length} thí sinh đã trả lời`;$('gradeAnswers').disabled=!latestHostAnswers.length;$('hostAnswers').replaceChildren();if(!latestHostAnswers.length){$('hostAnswers').innerHTML='<p class="muted">Chưa có câu trả lời.</p>';return;}latestHostAnswers.forEach(a=>{const card=document.createElement('article');card.className='answercard';card.dataset.answerId=a.id;const answerId=a.id;const checkboxLabel=document.createElement('label');checkboxLabel.className='answer-select-label';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='answer-select';checkbox.setAttribute('aria-label',`Chọn đáp án của ${a.name}`);checkbox.checked=selectedHostAnswerIds.has(answerId);checkbox.onchange=()=>{if(checkbox.checked)selectedHostAnswerIds.add(answerId);else selectedHostAnswerIds.delete(answerId);};checkboxLabel.append(checkbox);const top=document.createElement('div');top.className='answercardtop';const who=document.createElement('strong');who.textContent=`${a.name} · ${a.team}`;const time=document.createElement('time');time.textContent=formatElapsed(a.elapsedMs);top.append(who,time);const body=document.createElement('p');body.textContent=a.answer;card.append(checkboxLabel,top,body);if(gradedHostAnswers.has(answerId)){const status=document.createElement('span');const correct=gradedHostAnswers.get(answerId);status.className=`answer-grade-status ${correct?'correct':'incorrect'}`;status.textContent=correct?'ĐÚNG':'SAI';card.classList.add(correct?'answercard-correct':'answercard-incorrect');card.append(status);} $('hostAnswers').append(card);});}
-function renderAnswers(answers=[]){const latestByPlayer=new Map();for(const answer of answers){const previous=latestByPlayer.get(answer.playerId);if(!previous||answer.submittedAt>=previous.submittedAt)latestByPlayer.set(answer.playerId,answer);}latestHostAnswers=[...latestByPlayer.values()].sort((a,b)=>a.elapsedMs-b.elapsedMs||a.submittedAt-b.submittedAt);$('answerCount').textContent=`${latestHostAnswers.length} thí sinh đã trả lời`;$('gradeAnswers').disabled=!['obstacle','speed'].includes(latest?.roundMode)||!latestHostAnswers.some(answer=>typeof answer.gradedCorrect!=='boolean');$('hostAnswers').replaceChildren();if(!latestHostAnswers.length){$('hostAnswers').innerHTML='<p class="muted">Chưa có câu trả lời.</p>';return;}for(const answer of latestHostAnswers){const card=document.createElement('article');card.className='answercard';card.dataset.answerId=answer.id;if(typeof answer.gradedCorrect==='boolean')gradedHostAnswers.set(answer.id,answer.gradedCorrect);const checkboxLabel=document.createElement('label');checkboxLabel.className='answer-select-label';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='answer-select';checkbox.disabled=typeof answer.gradedCorrect==='boolean';checkbox.setAttribute('aria-label',`Chọn đáp án của ${answer.name}`);checkbox.checked=selectedHostAnswerIds.has(answer.id);checkbox.onchange=()=>{if(checkbox.checked)selectedHostAnswerIds.add(answer.id);else selectedHostAnswerIds.delete(answer.id);};checkboxLabel.append(checkbox);const top=document.createElement('div');top.className='answercardtop';const who=document.createElement('strong');who.textContent=`${answer.name} · ${answer.team}`;const time=document.createElement('time');time.textContent=formatElapsed(answer.elapsedMs);top.append(who,time);const body=document.createElement('p');body.textContent=answer.answer;card.append(checkboxLabel,top,body);if(gradedHostAnswers.has(answer.id)){const correct=gradedHostAnswers.get(answer.id),status=document.createElement('span');status.className=`answer-grade-status ${correct?'correct':'incorrect'}`;status.textContent=correct?`ĐÚNG (+${answer.pointsAwarded||0})`:'SAI';card.classList.add(correct?'answercard-correct':'answercard-incorrect');card.append(status);} $('hostAnswers').append(card);}}
+function renderAnswers(answers=[]){const latestByPlayer=new Map();for(const answer of answers){const previous=latestByPlayer.get(answer.playerId);if(!previous||answer.submittedAt>=previous.submittedAt)latestByPlayer.set(answer.playerId,answer);}latestHostAnswers=[...latestByPlayer.values()].sort((a,b)=>a.elapsedMs-b.elapsedMs||a.submittedAt-b.submittedAt);$('answerCount').textContent=`${latestHostAnswers.length} thí sinh đã trả lời`;updateGradeAnswersButton();$('hostAnswers').replaceChildren();if(!latestHostAnswers.length){$('hostAnswers').innerHTML='<p class="muted">Chưa có câu trả lời.</p>';return;}for(const answer of latestHostAnswers){const card=document.createElement('article');card.className='answercard';card.dataset.answerId=answer.id;if(typeof answer.gradedCorrect==='boolean')gradedHostAnswers.set(answer.id,answer.gradedCorrect);const checkboxLabel=document.createElement('label');checkboxLabel.className='answer-select-label';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.className='answer-select';checkbox.disabled=typeof answer.gradedCorrect==='boolean';checkbox.setAttribute('aria-label',`Chọn đáp án của ${answer.name}`);checkbox.checked=selectedHostAnswerIds.has(answer.id);checkbox.onchange=()=>{if(checkbox.checked)selectedHostAnswerIds.add(answer.id);else selectedHostAnswerIds.delete(answer.id);};checkboxLabel.append(checkbox);const top=document.createElement('div');top.className='answercardtop';const who=document.createElement('strong');who.textContent=`${answer.name} · ${answer.team}`;const time=document.createElement('time');time.textContent=formatElapsed(answer.elapsedMs);top.append(who,time);const body=document.createElement('p');body.textContent=answer.answer;card.append(checkboxLabel,top,body);if(gradedHostAnswers.has(answer.id)){const correct=gradedHostAnswers.get(answer.id),status=document.createElement('span');status.className=`answer-grade-status ${correct?'correct':'incorrect'}`;status.textContent=correct?`ĐÚNG (+${answer.pointsAwarded||0})`:'SAI';card.classList.add(correct?'answercard-correct':'answercard-incorrect');card.append(status);} $('hostAnswers').append(card);}}
 function renderBuzzes(buzzes=[]){if(!$('hostBuzzes'))return;$('buzzCount').textContent=`${buzzes.length} lượt`;$('hostBuzzes').innerHTML='';if(!buzzes.length){$('hostBuzzes').innerHTML='<p class="muted">Chưa có thí sinh bấm chuông.</p>';return;}[...buzzes].sort((a,b)=>a.elapsedMs-b.elapsedMs).forEach((b,i)=>{const card=document.createElement('article');card.className='answercard';const top=document.createElement('div');top.className='answercardtop';const who=document.createElement('strong');who.textContent=`${i+1}. ${b.name} · ${b.team}`;const time=document.createElement('time');time.textContent=formatElapsed(b.elapsedMs);top.append(who,time);card.append(top);$('hostBuzzes').append(card);});}
 function queueNewProjectorBuzzes(state,previous){if(role!=='projector'||!previous)return;if(state.roundMode==='bonus'){if(previous.roundMode==='bonus'){const oldBuzzIds=new Set((previous.buzzes||[]).map(buzz=>buzz.id));for(const buzz of state.buzzes||[])if(!oldBuzzIds.has(buzz.id))queueProjectorBuzz();}return;}if(state.roundMode==='obstacle'){if(previous.roundMode==='obstacle'){const oldBuzzIds=new Set((previous.buzzes||[]).map(buzz=>buzz.id));for(const buzz of state.buzzes||[])if(!oldBuzzIds.has(buzz.id))queueProjectorAudio('buzzCNV');}return;}if(state.buzzerAlwaysOpen&&!(previous.buzzes||[]).length&&(state.buzzes||[]).length)queueProjectorBuzz();else if(!state.buzzerAlwaysOpen&&!previous.buzzerAlwaysOpen&&state.winnerId&&state.winnerId!==previous.winnerId)queueProjectorBuzz();}
 function renderProjectorObstacleBuzzes(state){const panel=$('projectorObstacleBuzzes'),buzzes=state.obstacleBuzzOrder||[];panel.replaceChildren();panel.classList.toggle('hidden',!buzzes.length);buzzes.forEach(buzz=>{const entry=document.createElement('div');entry.className='projector-obstacle-buzz-entry';entry.textContent=buzz.name;entry.title=buzz.name;panel.append(entry);});}
@@ -1264,7 +1273,7 @@ function render(state){
  if(role==='host'){syncHostObstacleMode();const revealed=new Set(state.obstaclePictureRevealed||[]);if(revealed.size!==hostObstacleRevealed.size||[...revealed].some(tile=>!hostObstacleRevealed.has(tile))){hostObstacleRevealed=revealed;renderHostObstacleBoard();}}
  if(role==='mc')renderMcView(state);
  if(role==='player'){renderPlayerQuestion(state);const player=state.players.find(item=>item.id===myId);if(!player?.latestAnswer){$('lastAnswerText').textContent='';$('lastAnswerTime').textContent='';}}
- if(role==='host'){renderHostSpeedReadiness(state);updateHostRoundButtons(state.roundMode||'opening');refreshFinishControls(state);updateFinishQuestionNavigation(state);$('finishQuestionPointsDisplay').textContent=Number.isInteger(state.finishQuestionPoints)?`${state.finishQuestionPoints} điểm`:'... điểm';$('gradeAnswers').disabled=!['obstacle','speed'].includes(state.roundMode)||!latestHostAnswers.some(answer=>typeof answer.gradedCorrect!=='boolean');}
+ if(role==='host'){renderHostSpeedReadiness(state);updateHostRoundButtons(state.roundMode||'opening');refreshFinishControls(state);updateFinishQuestionNavigation(state);$('finishQuestionPointsDisplay').textContent=Number.isInteger(state.finishQuestionPoints)?`${state.finishQuestionPoints} điểm`:'... điểm';updateGradeAnswersButton();}
  if(role==='host')setOpeningNavigationEnabled(Boolean(state.openingQuestionRound&&Number.isInteger(state.openingQuestionIndex)));
  if(role==='host'){refreshSpotlightControls(state);if(questionChanged)syncHostOpeningAnswer(state);const players=scoreboardPlayers(state);applySpotlightClass($('hostPlayers'),players);applyFinishSelectedClass($('hostPlayers'),players);}
  else if(role==='player'){const players=scoreboardPlayers(state),individualOpening=state.roundMode==='opening'&&Boolean(state.spotlightPlayerId)&&state.spotlightRound!=='Lượt chung';applySpotlightClass($('playerScoreboard'),players,individualOpening?state.spotlightPlayerId:undefined);applyFinishSelectedClass($('playerScoreboard'),players);}
@@ -1604,7 +1613,7 @@ function renderProjectorRoundScores(state){
  });
 }
 function renderProjector(state,previous){
- const gradient=state.projectorQuestionGradient??'blue';
+ const gradient=state.projectorQuestionGradient??defaultProjectorQuestionGradient;
  $('projectorView').dataset.questionGradient=gradient;
  $('answerRevealDialog').dataset.questionGradient=gradient;
  renderProjectorRoundScores(state);
