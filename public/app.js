@@ -5,8 +5,11 @@ try{playerSession=JSON.parse(sessionStorage.getItem(playerSessionKey));}catch{}
 const hostSessionKey='olympia-host-session';
 let hostSession=null, hostConnectionId=null;
 try{hostSession=JSON.parse(sessionStorage.getItem(hostSessionKey));}catch{}
+const projectorPath='/projector';
+const isProjectorPage=location.pathname.toLowerCase().replace(/\/$/,'')===projectorPath||new URLSearchParams(location.search).has('projector');
+let projectorSession=null;
 const $ = id => document.getElementById(id);
-const views = ['home','hostSetup','playerSetup','mcSetup','hostView','hostDatabase','playerView','projectorView'];
+const views = ['home','hostSetup','playerSetup','mcSetup','projectorSetup','hostView','hostDatabase','playerView','projectorView'];
 let role = null, roomCode = null, myId = null, latest = null, hostLink = null, audioCtx = null, projectorMasterGain = null, projectorVolume = 1, tickHandle = null, independentTickHandle = setInterval(updateIndependentTimer, 100), projectorAudioQueue = [], projectorAudioBuffers = new Map(), projectorAudioReady = false, projectorAudioLoading = new Map(), projectorAudioResumePending = false, projectorAudioGeneration = 0, projectorActiveAudioSources = new Set(), projectorOpeningMusicSource = null, projectorOpeningMusicKey = null, projectorOpeningMusicGeneration = 0, projectorOpeningAnimationTimeout = null, projectorOpeningPresentationActive = false, projectorFinishAnimationTimeout = null, projectorFinishPresentationActive = false, projectorFinishStartExitTimeout = null, databaseQuestions = [], introMediaSlots = Array(16).fill(null), speedQuestionSlots = Array.from({length:4},()=>({prompt:'',media:null})), obstacleCourse = {rows:Array.from({length:4},()=>({answer:'',question:''})),keyword:'',fullAnswer:'',media:null}, projectorObstacleAnswerCells = Array.from({length:4},()=>Array(15).fill('')), activeRoundMedia = null, activeRoundMediaVersion = 0, openingCorrectStreak = 0, openingStreakPlayerId = '', openingScorePending = false, activeSpeedQuestionSlot = null;
 let finishRounds = Array.from({length:4},()=>Array.from({length:7},()=>({question:'',answer:''})));
 let projectorIntroMediaObjectUrl = null;
@@ -561,7 +564,6 @@ $('speedQuestionSelect').addEventListener('change',async()=>{
  const result=await emitAck('host:round-mode',{round:'speed'});
  if(!result.ok)toast(result.error);
 });
-$('openProjector').onclick=()=>{const projector=window.open(`${location.origin}/?projector=${encodeURIComponent(roomCode)}`,'_blank');if(!projector)toast('Trình duyệt đã chặn cửa sổ máy chiếu. Hãy cho phép cửa sổ bật lên rồi thử lại.');};
 function setMediaDatabaseMode(enabled){$('hostDatabase').classList.toggle('media-only',enabled);$('introMediaSlots').classList.toggle('hidden',!enabled);$('databaseViewTitle').textContent=enabled?'MEDIADATABASE':'DATABASE CÂU HỎI';$('databaseViewDescription').textContent=enabled?'Các media được lưu trong phòng thi.':'Ngân hàng câu hỏi riêng của phòng này; dữ liệu chỉ tồn tại trong phiên chạy máy chủ.';$('speedQuestionSlots').querySelectorAll('.database-speed-card h2').forEach((heading,index)=>{heading.textContent=enabled?`Media ${index+1}`:`Tăng tốc ${index+1}`;});}
 const projectorGradientPicker=$('projectorGradientPicker');
 function syncProjectorGradientPicker(state){
@@ -1145,6 +1147,24 @@ socket.on('player:answer:reveal',({answers}={})=>{if(!['player','projector'].inc
 socket.on('answers:graded',({grades}={})=>{if(role!=='projector'||!Array.isArray(grades))return;const cards=[...$('revealedAnswers').querySelectorAll('.revealed-answer')];cards.filter(card=>card.dataset.unanswered==='true').forEach(card=>card.classList.add('incorrect'));for(const grade of grades){const card=cards.find(item=>item.dataset.answerId===grade.answerId);if(card)card.classList.toggle('incorrect',grade.correct===false);}});
 socket.on('projector:answer:hide',()=>{if(role!=='projector')return;projectorSpeedAnswersSuspended=false;document.body.classList.remove('projector-answer-reveal');if($('answerRevealDialog').open)$('answerRevealDialog').close();});
 $('copyLink').onclick=async()=>{try{await navigator.clipboard.writeText(hostLink);toast('Đã sao chép link tham gia.');}catch(e){toast(hostLink);}};
+$('copyProjectorLink').onclick=async({currentTarget:button})=>{
+ const link=new URL(projectorPath,location.origin).href;
+ try{await navigator.clipboard.writeText(link);}
+ catch{
+  const field=document.createElement('textarea');
+  field.value=link;
+  field.readOnly=true;
+  field.style.cssText='position:fixed;top:0;left:0;opacity:0;';
+  document.body.append(field);
+  field.select();
+  let copied=false;
+  try{copied=document.execCommand('copy');}catch{}
+  field.remove();
+  button.focus();
+  if(!copied){window.prompt('Sao chép link máy chiếu',link);return;}
+ }
+ toast('Đã sao chép link máy chiếu.');
+};
 $('copyMcLink').onclick=async()=>{
  const link=new URL('/',location.origin);
  link.searchParams.set('mc',roomCode);
@@ -1417,13 +1437,17 @@ function renderPlayerQuestion(state){
  const projector=role==='projector';
  const display=$(projector?'projectorPlayerQuestion':'questionDisplay'),text=$(projector?'projectorPlayerQuestionText':'questionDisplayText'),container=$(projector?'projectorPlayerQuestionMedia':'questionDisplayMedia');
  const media=state.speedQuestion?.id&&state.speedQuestion.id===activeRoundMedia?.id?activeRoundMedia:null;
+ const speed=state.roundMode==='speed',question=state.question||'';
+ const hasQuestion=Boolean(question.trim()),hasMedia=Boolean(media?.url);
  if(!projector)renderPlayerObstacleBoard(state);
- display.classList.toggle('round-media-active',Boolean(media?.url));
- display.classList.toggle('speed-question-waiting',state.roundMode==='speed');
- text.textContent=state.question||'';
- if(projector&&media?.url)requestAnimationFrame(fitProjectorSpeedLayout);
+ display.classList.toggle('hidden',speed&&!hasQuestion&&!hasMedia);
+ display.classList.toggle('round-media-active',hasMedia);
+ display.classList.toggle('speed-question-waiting',speed);
+ text.classList.toggle('hidden',speed&&!hasQuestion);
+ text.textContent=question;
+ if(projector&&hasMedia)requestAnimationFrame(fitProjectorSpeedLayout);
  if(!projector)requestAnimationFrame(fitPlayerQuestion);
- container.classList.toggle('hidden',!media?.url);
+ container.classList.toggle('hidden',!hasMedia);
  if(!media){
   clearSpeedMedia();
   container.replaceChildren();
@@ -2202,24 +2226,82 @@ function playMcChime(start){
   tone.stop(time+.33);
  }
 }
+function leaveProjectorSession(){
+ projectorSession=null;
+ stopAllProjectorSfx();
+ clearSpeedMedia();
+ hideProjectorIntroMedia();
+ hideProjectorSpeedAnswer();
+ closeProjectorVideoOverlay();
+ $('projectorObstaclePicture').querySelector('video')?.pause();
+ if($('answerRevealDialog').open)$('answerRevealDialog').close();
+ hideProjectorFinishStartGraphic();
+ projectorOpeningPresentationActive=false;
+ projectorFinishPresentationActive=false;
+ bonusPresentationActive=false;
+ projectorOpeningMusicKey=null;
+ summaryPresentationKey=null;
+ role=null;
+ roomCode=null;
+ latest=null;
+ activeRoundMedia=null;
+ document.body.classList.remove('projector-green-screen','projector-answer-reveal');
+ updateTimer();
+ show('projectorSetup');
+}
+function joinProjector(credentials){
+ const button=$('joinProjector'),error=$('projectorJoinError');
+ if(!socket.connected){error.textContent='Đang chờ kết nối máy chủ.';return;}
+ const connectionId=socket.id;
+ button.disabled=true;
+ error.textContent='';
+ socket.timeout(5000).emit('projector:join',credentials,(timeout,result)=>{
+  button.disabled=false;
+  if(socket.id!==connectionId)return;
+  if(timeout){
+   if(projectorSession===credentials){
+    setTimeout(()=>{
+     if(socket.id===connectionId&&projectorSession===credentials)joinProjector(credentials);
+    },1000);
+   }else error.textContent='Không nhận được phản hồi từ máy chủ. Hãy thử lại.';
+   return;
+  }
+  if(!result?.ok){
+   if(projectorSession)leaveProjectorSession();
+   error.textContent=result?.error||'Không nhận được phản hồi từ máy chủ.';
+   return;
+  }
+  role='projector';
+  roomCode=result.state.code;
+  projectorSession={code:roomCode,password:credentials.password};
+  $('projectorRoomCode').value=roomCode;
+  $('projectorPassword').value='';
+  show('projectorView');
+  render(result.state);
+ });
+}
+$('projectorJoinForm').addEventListener('submit',event=>{
+ event.preventDefault();
+ if(!$('joinProjector').disabled)joinProjector({code:$('projectorRoomCode').value,password:$('projectorPassword').value});
+});
+if(isProjectorPage){
+ if(location.pathname!==projectorPath||location.search||location.hash)history.replaceState(null,'',projectorPath);
+ show('projectorSetup');
+ $('projectorRoomCode').focus();
+}
 socket.on('connect',async()=>{
  syncServerClock();
+ if(isProjectorPage){
+  if(projectorSession)joinProjector(projectorSession);
+  return;
+ }
  const params=new URLSearchParams(location.search);
  if(params.has('mc')){
   show('mcSetup');
   if(mcPassword)await joinMc(mcPassword);
   return;
  }
- const projectorCode=params.get('projector'),playerCode=params.get('room')?.trim().toUpperCase();
- if(projectorCode){
-  role='projector';
-  show('projectorView');
-  const r=await emitAck('projector:join',{code:projectorCode});
-  if(!r.ok){$('projectorQuestion').textContent=r.error;return;}
-  roomCode=r.state.code;
-  render(r.state);
-  return;
- }
+ const playerCode=params.get('room')?.trim().toUpperCase();
  if(hostSession&&(role==='host'||(!role&&!playerCode))){
   resumeHostSession(hostSession,socket.id);
   return;

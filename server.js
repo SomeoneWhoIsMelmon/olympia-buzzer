@@ -35,6 +35,7 @@ app.use(express.static(publicDirectory, {
     if (versionedMusic || versionedImage) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
 }));
+app.get('/projector', (_req, res) => res.sendFile(path.join(publicDirectory, 'index.html')));
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 app.get('/rooms/:code/speed-media/:assetId', (req, res) => {
   const media = rooms.get(req.params.code)?.speedQuestion?.media;
@@ -348,6 +349,19 @@ function startDelayedBuzzer(room, duration, preserveOpening = false) {
 function lockRoom(room, status = 'locked') { stopTimer(room); room.status = status; room.deadline = null; }
 function finishRound(room, status) { lockRoom(room, status); emitRoom(room); }
 
+function roomPasswordError(room, password, attemptsKey, mismatchError) {
+  if (typeof password !== 'string' || !/^\d{6}$/.test(password)) return 'Hãy nhập mật khẩu gồm 6 chữ số.';
+  const now = Date.now();
+  if (!room[attemptsKey] || room[attemptsKey].expiresAt <= now) {
+    room[attemptsKey] = { count: 0, expiresAt: now + 60_000 };
+  }
+  const attempts = room[attemptsKey];
+  if (attempts.count >= 10) return 'Đã thử quá nhiều lần. Hãy thử lại sau một phút.';
+  if (password === room.password) return null;
+  attempts.count++;
+  return mismatchError;
+}
+
 io.on('connection', socket => {
   socket.on('time:sync', (_payload, ack = () => {}) => {
     ack({ serverTime: Date.now() });
@@ -357,16 +371,24 @@ io.on('connection', socket => {
     if (!room) return ack({ ok: false, error: 'Không tìm thấy phòng.' });
     ack({ ok: true, teams: room.teams });
   });
-  socket.on('projector:join', ({ code: rawCode } = {}, ack = () => {}) => {
-    if (socket.data.role) return ack({ ok: false, error: 'Kết nối đã tham gia một phòng.' });
-    const room = rooms.get(clean(rawCode, 8).toUpperCase());
-    if (!room) return ack({ ok: false, error: 'Không tìm thấy phòng.' });
-    socket.join(room.code);
-    socket.join(`${room.code}:projector`);
-    socket.data.roomCode = room.code;
-    socket.data.role = 'projector';
-    if (room.speedQuestion) room.speedQuestion.projectorCount = Math.max(room.speedQuestion.projectorCount, speedProjectorSockets(room).size);
-    cancelPendingSpeedStart(room);
+  socket.on('projector:join', (credentials, ack = () => {}) => {
+    if (typeof ack !== 'function') return;
+    const { code: rawCode, password } = credentials ?? {};
+    const room = typeof rawCode === 'string' ? rooms.get(rawCode.trim().toUpperCase()) : null;
+    const alreadyJoined = socket.data.role === 'projector' && socket.data.roomCode === room?.code;
+    if (socket.data.role && !alreadyJoined) return ack({ ok: false, error: 'Kết nối đã tham gia một phòng.' });
+    const mismatchError = 'Mã phòng thi hoặc mật khẩu không đúng.';
+    if (!room) return ack({ ok: false, error: mismatchError });
+    const error = roomPasswordError(room, password, 'projectorAttempts', mismatchError);
+    if (error) return ack({ ok: false, error });
+    if (!alreadyJoined) {
+      socket.join(room.code);
+      socket.join(`${room.code}:projector`);
+      socket.data.roomCode = room.code;
+      socket.data.role = 'projector';
+      if (room.speedQuestion) room.speedQuestion.projectorCount = Math.max(room.speedQuestion.projectorCount, speedProjectorSockets(room).size);
+      cancelPendingSpeedStart(room);
+    }
     ack({ ok: true, state: publicRoom(room) });
     emitActiveRoundMedia(room, socket.id);
     emitProjectorObstacleAnswers(room, socket.id);
@@ -376,18 +398,8 @@ io.on('connection', socket => {
     if (socket.data.role) return ack({ ok: false, error: 'Kết nối đã tham gia một phòng.' });
     const room = rooms.get(clean(rawCode, 8).toUpperCase());
     if (!room) return ack({ ok: false, error: 'Không tìm thấy phòng MC.' });
-    if (typeof password !== 'string' || !/^\d{6}$/.test(password)) {
-      return ack({ ok: false, error: 'Hãy nhập mật khẩu gồm 6 chữ số.' });
-    }
-    const now = Date.now();
-    if (!room.mcAttempts || room.mcAttempts.expiresAt <= now) {
-      room.mcAttempts = { count: 0, expiresAt: now + 60_000 };
-    }
-    if (room.mcAttempts.count >= 10) return ack({ ok: false, error: 'Đã thử quá nhiều lần. Hãy thử lại sau một phút.' });
-    if (password !== room.password) {
-      room.mcAttempts.count++;
-      return ack({ ok: false, error: 'Mật khẩu MC không đúng.' });
-    }
+    const error = roomPasswordError(room, password, 'mcAttempts', 'Mật khẩu MC không đúng.');
+    if (error) return ack({ ok: false, error });
     socket.data.roomCode = room.code;
     socket.data.role = 'mc';
     socket.join(room.code);
@@ -833,7 +845,7 @@ io.on('connection', socket => {
   socket.on('host:projector:question-gradient', ({ gradient } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
-    if (!['blue', 'purple', 'teal', 'bronze', 'pink', 'orange', 'black'].includes(gradient)) return ack({ ok: false, error: 'Gradient không hợp lệ.' });
+    if (!['blue', 'purple', 'teal', 'bronze', 'pink', 'peach-blossom', 'orange', 'black'].includes(gradient)) return ack({ ok: false, error: 'Gradient không hợp lệ.' });
     room.projectorQuestionGradient = gradient;
     emitRoom(room);
     ack({ ok: true });

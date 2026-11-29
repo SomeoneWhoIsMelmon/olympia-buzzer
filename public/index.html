@@ -13,8 +13,17 @@
     <p id="mcJoinError" role="alert"></p>
   </form>
 </section>
+<section id="projectorSetup" class="panel hidden">
+  <h2>Vào máy chiếu</h2>
+  <form id="projectorJoinForm" autocomplete="off">
+    <label>Mã phòng thi<input id="projectorRoomCode" type="text" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="VD: A1B2C3" autocapitalize="characters" spellcheck="false" required></label>
+    <label>Mật khẩu phòng trên màn hình Host<input id="projectorPassword" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+    <button class="primary wide" id="joinProjector" type="submit">VÀO MÁY CHIẾU</button>
+    <p id="projectorJoinError" role="alert"></p>
+  </form>
+</section>
 <section id="hostView" class="hidden host-page">
-  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="openProjector">MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
+  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
   <div id="hostLayoutOptions" class="host-layout-options" popover role="group" aria-label="Hiện hoặc ẩn các vùng trên màn host">
     <label><input type="checkbox" aria-controls="hostQuestionInput" checked> Câu hỏi</label>
     <label><input type="checkbox" aria-controls="hostAnswerNote" checked> Đáp án</label>
@@ -196,6 +205,7 @@
     <label data-question-gradient="teal"><input type="radio" name="projectorQuestionGradient" value="teal"> Xanh ngọc</label>
     <label data-question-gradient="bronze"><input type="radio" name="projectorQuestionGradient" value="bronze"> Vàng đồng</label>
     <label data-question-gradient="pink"><input type="radio" name="projectorQuestionGradient" value="pink"> Hồng mâm xôi</label>
+    <label data-question-gradient="peach-blossom"><input type="radio" name="projectorQuestionGradient" value="peach-blossom"> Hồng đào Tân Xuân</label>
     <label data-question-gradient="orange"><input type="radio" name="projectorQuestionGradient" value="orange"> Cam cháy</label>
     <label data-question-gradient="black"><input type="radio" name="projectorQuestionGradient" value="black"> Đen huyền bí</label>
   </fieldset>
