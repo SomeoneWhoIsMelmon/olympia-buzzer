@@ -73,7 +73,7 @@ function publicRoom(room) {
     finishQuestionTimer: room.finishQuestionTimer || null, openingQuestionTimer: room.openingQuestionTimer || null,
     finishPlayerId: room.finishPlayerId || null, finishNshv: Boolean(room.finishNshv), finishStealPending: Boolean(room.finishStealPending),
     projectorVolume: room.projectorVolume, projectorQuestionGradient: room.projectorQuestionGradient ?? 'peach-blossom',
-    greenScreen: room.projectorBackgroundMode === 'green', obsStreamScreen: room.projectorBackgroundMode === 'transparent',
+    greenScreen: room.projectorBackgroundMode === 'green', obsStreamScreen: room.projectorBackgroundMode === 'transparent', olympiaUi: Boolean(room.olympiaUi),
     speedQuestionOpened: Boolean(room.speedQuestion), speedQuestion: speedQuestionState(room), obstacleGreenScreenQuestion: Boolean(room.obstacleGreenScreenQuestion),
     buzzerWindowId: activeBuzzerWindowId(room), deadline: room.deadline, openingDeadline: room.openingDeadline || null, buzzerCountdownDeadline: room.buzzerCountdownDeadline || null, winnerCountdownDeadline: room.winnerCountdownDeadline || null, buzzerAlwaysOpen: room.buzzerAlwaysOpen, winnerId: room.winnerId, buzzes: room.buzzes || [],
     spotlightRound: room.spotlightRound || '', spotlightPlayerId: room.spotlightPlayerId || null,
@@ -1003,6 +1003,13 @@ io.on('connection', socket => {
       ack({ ok: true, enabled });
     });
   }
+  socket.on('host:olympia-ui:toggle', (_payload, ack = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    room.olympiaUi = !room.olympiaUi;
+    emitRoom(room);
+    ack({ ok: true, enabled: room.olympiaUi });
+  });
   socket.on('host:overlay:play', ({ slot } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });

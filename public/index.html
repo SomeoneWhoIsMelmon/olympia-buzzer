@@ -189,7 +189,7 @@
                   <button class="secondary" type="button" id="greenScreen" aria-pressed="false">GreenScreen</button>
                   <button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">SoundInPlayers</button>
                   <button class="secondary" type="button" id="obsStreamScreen" aria-pressed="false">OBS<wbr>StreamScreen</button>
-                  <button class="secondary" type="button" id="olympiaUi" disabled>OlympiaUI</button>
+                  <button class="secondary" type="button" id="olympiaUi" aria-pressed="false">OlympiaUI</button>
                 </div>
               </div>
             </div>
@@ -365,7 +365,14 @@
 <section id="playerView" class="hidden player-page">
   <div class="topline player-topline"><div><div class="eyebrow">PHÒNG</div><div class="roomcode" id="playerRoomCode">------</div></div><div class="teamtag" id="playerIdentity"></div></div>
   <div class="panel playpanel player-layout scoreboard-hidden player-details-hidden">
-    <div class="player-statusline"><span id="playerStatus" class="status">ĐANG CHỜ</span><span id="playerTimer" class="timer">--</span></div>
+    <div class="player-statusline">
+      <span id="playerStatus" class="status">ĐANG CHỜ</span>
+      <div class="player-round-clock">
+        <span class="player-clock-icon" aria-hidden="true">⏱️</span>
+        <span id="playerTimer" class="timer" role="timer" aria-label="Thời gian">--</span>
+      </div>
+      <h1 id="playerRoundTitle" class="player-round-title" hidden></h1>
+    </div>
     <div class="question-display" id="questionDisplay"><div id="playerObstacleBoard" class="player-obstacle-board hidden"><div class="player-obstacle-picture-slot"><div id="playerObstaclePicture" class="projector-obstacle-picture player-obstacle-picture"></div></div><div id="playerObstacleRows" class="projector-obstacle-rows player-obstacle-rows"></div></div><div id="playerQuestionTextArea" class="player-question-text-area"><span id="questionDisplayText" class="question-display-text"></span></div><div id="questionDisplayMedia" class="question-display-media hidden"></div></div>
     <div class="mc-message-row hidden" id="mcMessageRow">
       <section class="mc-message-panel" id="mcMessagePanel" aria-label="Trao đổi từ host"><div id="mcMessage" role="status"></div></section>
@@ -377,14 +384,20 @@
       <div id="mcSubmissions"></div>
     </section>
     <div class="panel player-score-panel hidden" id="playerScorePanel"><h2>Bảng điểm</h2><div id="playerScoreboard" class="players"></div></div>
-    <form id="answerForm" class="answer-entry">
+    <form id="answerForm" class="answer-entry hidden">
       <textarea id="answerInput" rows="1" maxlength="500" placeholder="NHẬP ĐÁP ÁN" disabled></textarea>
-      <button class="primary answer-send" id="submitAnswer" type="submit" disabled>GỬI ĐÁP ÁN</button>
+      <button class="primary answer-send" id="submitAnswer" type="submit" disabled>
+        Gửi đáp án
+        <span class="answer-send-shortcut">(Hoặc Enter)</span>
+      </button>
     </form>
+    <div class="last-answer">
+      <p>CÂU TRẢ LỜI GẦN NHẤT: <span id="lastAnswerText">Chưa gửi câu trả lời nào.</span></p>
+      <small id="lastAnswerTime" class="muted"></small>
+    </div>
     <div class="player-bottom-controls">
-    <div class="last-answer"><div class="muted">CÂU TRẢ LỜI GẦN NHẤT</div><p id="lastAnswerText">Chưa gửi câu trả lời nào.</p><small id="lastAnswerTime" class="muted"></small></div>
     <button id="buzzButton" class="buzz player-buzz" disabled><span>BẤM CHUÔNG</span></button>
-    <div class="player-answer-clock"><span>THỜI GIAN TRẢ LỜI</span><strong id="playerIndependentDisplay">01:00</strong></div>
+    <div class="player-answer-clock"><span>THỜI GIAN TRẢ LỜI</span><strong id="mcIndependentDisplay">01:00</strong></div>
     <div id="playerBuzzWinner" class="player-buzz-winner hidden" role="status"></div>
     </div>
     <div id="playerMessage" class="muted center">Chờ Host mở chuông…</div>

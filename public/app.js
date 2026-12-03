@@ -1264,9 +1264,13 @@ buzzButton.onclick=async event=>{
  const result=await emitAck('player:buzz',{buzzerWindowId:windowId});
  if(!result.ok)toast(result.error);
 };
-$('answerForm').addEventListener('submit',async e=>{e.preventDefault();if(!playerConnected())return toast('Đang kết nối lại vào phòng thi.');const input=$('answerInput');const answer=input.value.trim();if(!answer)return toast('Bạn chưa nhập câu trả lời.');$('submitAnswer').disabled=true;const r=await emitAck('player:answer',{answer});$('submitAnswer').disabled=Boolean(input.disabled)||!playerConnected();if(!r.ok)return toast(r.error);if(input.value.trim()===answer)input.value='';$('lastAnswerText').textContent=answer;$('lastAnswerTime').textContent=`Đã gửi lúc ${formatElapsed(r.elapsedMs)}`;$('answerMessage').textContent=`Đã ghi nhận câu trả lời lúc ${formatElapsed(r.elapsedMs)}. Bạn có thể gửi tiếp.`;$('answerMessage').className='answer-confirm';if(!input.disabled)input.focus();});
+$('answerForm').addEventListener('submit',async e=>{e.preventDefault();if($('answerForm').classList.contains('hidden'))return;if(!playerConnected())return toast('Đang kết nối lại vào phòng thi.');const input=$('answerInput');const answer=input.value.trim();if(!answer)return toast('Bạn chưa nhập câu trả lời.');$('submitAnswer').disabled=true;const r=await emitAck('player:answer',{answer});$('submitAnswer').disabled=Boolean(input.disabled)||!playerConnected();if(!r.ok)return toast(r.error);if(input.value.trim()===answer)input.value='';renderLastAnswer({answer,elapsedMs:r.elapsedMs});$('answerMessage').textContent=`Đã ghi nhận câu trả lời lúc ${formatElapsed(r.elapsedMs)}. Bạn có thể gửi tiếp.`;$('answerMessage').className='answer-confirm';if(!input.disabled)input.focus();});
 $('answerInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('answerForm').requestSubmit();}});
 function formatElapsed(ms){const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000),x=ms%1000;return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(x).padStart(3,'0')}`;}
+function renderLastAnswer(submission){
+ $('lastAnswerText').textContent=submission?.answer??'Chưa gửi câu trả lời nào.';
+ $('lastAnswerTime').textContent=submission?`Đã gửi ở ${formatElapsed(submission.elapsedMs)}`:'';
+}
 let latestHostAnswers=[];
 function updateGradeAnswersButton(){
  const canGrade=latestHostAnswers.length
@@ -1295,12 +1299,13 @@ if(role==='host'){
    const timer=state.independentTimer;
    if(previous?.speedQuestion?.id!==state.speedQuestion?.id||(timer.running&&timer.startedAt!==previous?.independentTimer?.startedAt&&timer.deadline-timer.startedAt===timer.duration*1000))$('answerInput').value='';
   }else{
-   const wasAnswering=Boolean(previous?.independentTimer?.running&&previous.independentTimer.remainingMs>0);
-   const isAnswering=Boolean((state.roundMode!=='bonus'||state.bonusPlayerIds?.includes(myId))&&state.independentTimer?.running&&state.independentTimer.remainingMs>0);
-   if(isAnswering&&!wasAnswering){$('answerInput').value='';$('answerInput').disabled=false;setTimeout(()=>$('answerInput').focus(),0);}
-   const canSubmitAnswer=isAnswering;$('answerInput').disabled=!canSubmitAnswer;$('submitAnswer').disabled=!canSubmitAnswer;$('answerMessage').textContent=canSubmitAnswer?'Bạn có thể gửi nhiều câu trả lời cho đến khi hết giờ. Nhấn Enter để gửi nhanh (Shift + Enter để xuống dòng).':'Chờ Host bắt đầu hoặc tiếp tục thời gian trả lời...';$('answerMessage').className='muted';
+    const wasAnswering=Boolean(previous?.roundMode==='obstacle'&&previous.independentTimer?.running&&previous.independentTimer.remainingMs>0);
+    const isAnswering=Boolean(state.roundMode==='obstacle'&&state.independentTimer?.running&&state.independentTimer.remainingMs>0);
+    if(isAnswering&&!wasAnswering){$('answerInput').value='';setTimeout(()=>$('answerInput').focus(),0);}
+    $('answerInput').disabled=!isAnswering;$('submitAnswer').disabled=!isAnswering;$('answerMessage').textContent=isAnswering?'Bạn có thể gửi nhiều câu trả lời cho đến khi hết giờ. Nhấn Enter để gửi nhanh (Shift + Enter để xuống dòng).':'Chờ Host bắt đầu hoặc tiếp tục thời gian trả lời...';$('answerMessage').className='muted';
   }
-  $('playerStatus').textContent=names[state.status]||state.status;$('playerStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');const me=state.players.find(p=>p.id===myId);$('playerIdentity').textContent=me?.name||'';$('myScore').textContent=me?me.score:0;if(me&&me.latestAnswer){$('lastAnswerText').textContent=me.latestAnswer.answer;$('lastAnswerTime').textContent=`Đã gửi lúc ${formatElapsed(me.latestAnswer.elapsedMs)}`;}
+  $('playerStatus').textContent=names[state.status]||state.status;$('playerStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');const me=state.players.find(p=>p.id===myId);$('playerIdentity').textContent=me?.name||'';$('myScore').textContent=me?me.score:0;
+  renderLastAnswer(me?.latestAnswer);
   const canBuzz=canPlayerBuzz();
   const hasBuzzed=state.buzzerAlwaysOpen?Boolean(me?.buzzedAt):state.winnerId===myId;
   buzzButton.disabled=!canBuzz;
@@ -1309,19 +1314,20 @@ if(role==='host'){
   $('playerMessage').textContent=state.buzzerCountdownDeadline?'Chuông sẽ mở sau khi đếm ngược kết thúc.':state.buzzerAlwaysOpen&&state.status==='playing'?(me&&me.buzzedAt?'Bạn đã bấm chuông. Hãy chờ Host!':'Chuông luôn mở – mỗi thí sinh được bấm một lần!'):winner?(winner.id===myId?'Bạn đã bấm chuông đầu tiên!':`${winner.name} đã bấm chuông trước.`):state.status==='playing'?'Chuông đã mở – hãy bấm thật nhanh!':state.status==='timeout'?'Đã hết thời gian.':state.status==='locked'?'Chuông đã khóa. Ô trả lời hoạt động theo đồng hồ riêng.':'Chờ Host mở chuông…';$('playerScoreboard').innerHTML='';const fastestId=state.roundMode!=='bonus'&&state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;scoreboardPlayers(state).forEach(p=>$('playerScoreboard').append(scoreRow(p,false,p.id===fastestId)));
  }
 updateTimer();updateIndependentTimer();}
-const projectorBackgroundEvents={
+const hostDisplayEvents={
  greenScreen:'host:green-screen:toggle',
- obsStreamScreen:'host:obs-stream-screen:toggle'
+ obsStreamScreen:'host:obs-stream-screen:toggle',
+ olympiaUi:'host:olympia-ui:toggle'
 };
-function syncProjectorBackground(state){
- if(role==='host'){
-  for(const id of Object.keys(projectorBackgroundEvents)){
-   const enabled=Boolean(state[id]);
-   const button=$(id);
-   button.classList.toggle('is-active',enabled);
-   button.setAttribute('aria-pressed',String(enabled));
-  }
+function syncHostDisplayButtons(state){
+ for(const id of Object.keys(hostDisplayEvents)){
+  const enabled=Boolean(state[id]);
+  const button=$(id);
+  button.classList.toggle('is-active',enabled);
+  button.setAttribute('aria-pressed',String(enabled));
  }
+}
+function syncProjectorBackground(state){
  const projector=role==='projector';
  const green=Boolean(state.greenScreen);
  const transparent=Boolean(state.obsStreamScreen);
@@ -1336,10 +1342,30 @@ function syncProjectorBackground(state){
  document.body.classList.toggle('projector-obs-stream-screen',projector&&transparent&&overlayRound);
  $('projectorView').classList.toggle('projector-obstacle-overlay-question',overlayEnabled&&obstacleQuestion);
 }
+const olympiaRoundTitles={
+ intro:'Giới thiệu',
+ opening:'Vòng thi Khởi động',
+ obstacle:'Vượt chướng ngại vật',
+ speed:'Vòng thi Tăng tốc',
+ finish:'Vòng thi Về đích',
+ bonus:'Vòng thi Câu hỏi phụ',
+ summary:'Tổng kết điểm'
+};
+function syncOlympiaUi(state){
+ const active=role==='player'&&Boolean(state.olympiaUi);
+ const title=$('playerRoundTitle');
+ $('playerView').classList.toggle('player-olympia-ui',active);
+ title.hidden=!active;
+ if(active)title.textContent=olympiaRoundTitles[state.roundMode]??'Vòng thi';
+}
 function render(state){
  const questionChanged=state&&['roundMode','question','openingQuestionRound','openingQuestionIndex','finishQuestionIndex'].some(key=>state[key]!==latest?.[key]);
  if(state){
-  if(role==='host')syncProjectorGradientPicker(state);
+  if(role==='host'){
+   syncProjectorGradientPicker(state);
+   syncHostDisplayButtons(state);
+  }
+  syncOlympiaUi(state);
   if(role==='player'){
    const showWinner=state.roundMode==='opening'||state.roundMode==='finish';
    const winnerName=showWinner
@@ -1372,7 +1398,7 @@ function render(state){
  if(role==='player'&&state.roundMode==='obstacle'){const me=state.players.find(player=>player.id===myId),canAnswer=Boolean(state.independentTimer?.running&&state.independentTimer.remainingMs>0&&me&&!me.obstacleBuzzUsed);$('answerInput').disabled=!canAnswer;$('submitAnswer').disabled=!canAnswer;}
  if(role==='host'){syncHostObstacleMode();const revealed=new Set(state.obstaclePictureRevealed||[]);if(revealed.size!==hostObstacleRevealed.size||[...revealed].some(tile=>!hostObstacleRevealed.has(tile))){hostObstacleRevealed=revealed;renderHostObstacleBoard();}}
  if(role==='mc')renderMcView(state);
- if(role==='player'){renderPlayerQuestion(state);const player=state.players.find(item=>item.id===myId);if(!player?.latestAnswer){$('lastAnswerText').textContent='';$('lastAnswerTime').textContent='';}}
+ if(role==='player')renderPlayerQuestion(state);
  if(role==='host'){renderHostSpeedReadiness(state);updateHostRoundButtons(state.roundMode||'opening');refreshFinishControls(state);updateFinishQuestionNavigation(state);$('finishQuestionPointsDisplay').textContent=Number.isInteger(state.finishQuestionPoints)?`${state.finishQuestionPoints} điểm`:'... điểm';updateGradeAnswersButton();}
  if(role==='host')setOpeningNavigationEnabled(Boolean(state.openingQuestionRound&&Number.isInteger(state.openingQuestionIndex)));
  if(role==='host'){refreshSpotlightControls(state);if(questionChanged)syncHostOpeningAnswer(state);const players=scoreboardPlayers(state);applySpotlightClass($('hostPlayers'),players);applyFinishSelectedClass($('hostPlayers'),players);}
@@ -1550,7 +1576,7 @@ function renderPlayerQuestion(state){
  const hasQuestion=Boolean(question.trim()),hasMedia=Boolean(media?.url);
  const hasMediaLayout=hasMedia||Boolean(projector&&speed&&projectorSpeedAnswerUrl);
  if(!projector)renderPlayerObstacleBoard(state);
- display.classList.toggle('hidden',speed&&!hasQuestion&&!hasMediaLayout);
+ display.classList.toggle('hidden',role!=='player'&&speed&&!hasQuestion&&!hasMediaLayout);
  display.classList.toggle('round-media-active',hasMediaLayout);
  display.classList.toggle('speed-question-waiting',speed);
  text.classList.toggle('hidden',speed&&!hasQuestion);
@@ -1720,22 +1746,24 @@ function renderProjector(state,previous){
  renderProjectorRoundScores(state);
  syncProjectorFinishStar(state,previous);syncProjectorSummary(state);$('projectorView').classList.toggle('projector-summary-mode',state.roundMode==='summary');const playerRound=state.roundMode==='obstacle'||state.roundMode==='speed';$('projectorView').classList.toggle('projector-round-player-mode',playerRound);$('projectorQuestion').textContent=state.question||'';fitProjectorQuestion();const board=$('projectorScoreboard');board.innerHTML='';const projectorPlayerBoard=$('projectorPlayerScoreboard');projectorPlayerBoard.innerHTML='';const fastestId=state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;const players=scoreboardPlayers(state);if(!players.length){const empty=document.createElement('p');empty.className='projector-empty';empty.textContent='Đang chờ thí sinh';board.append(empty);const playerEmpty=document.createElement('p');playerEmpty.className='muted';playerEmpty.textContent='Đang chờ thí sinh';projectorPlayerBoard.append(playerEmpty);}else{players.forEach(p=>{const row=document.createElement('div');row.className='projector-player';if(p.id===fastestId)row.classList.add('fastest-buzzer');const identity=document.createElement('div');identity.className='projector-player-identity';const name=document.createElement('strong');name.textContent=p.name;identity.append(name);const score=document.createElement('strong');score.className='projector-player-score';score.textContent=p.score;row.append(identity,score);board.append(row);projectorPlayerBoard.append(scoreRow(p,false,p.id===fastestId));});}scaleProjectorScoreboard();renderPlayerQuestion(state);applySpotlightClass(projectorPlayerBoard,players);}
 function fastestBuzzerId(buzzes=[]){return buzzes[0]?.playerId||null;}
-function fitQuestionText(text,container=text,allowNarrow=true){
+function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700',minFontSize=.5}={}){
  if(!text||!container||!container.clientWidth||!container.clientHeight)return;
  text.style.removeProperty('font-size');
  text.style.setProperty('font-family','Arial, sans-serif','important');
- text.style.setProperty('font-weight','700','important');
+ text.style.setProperty('font-weight',fontWeight,'important');
  const styles=getComputedStyle(text),containerStyles=getComputedStyle(container);
  const width=container.clientWidth-parseFloat(containerStyles.paddingLeft)-parseFloat(containerStyles.paddingRight);
  const height=container.clientHeight-parseFloat(containerStyles.paddingTop)-parseFloat(containerStyles.paddingBottom);
  if(width<=0||height<=0)return;
  const baseSize=parseFloat(styles.fontSize),lineHeight=parseFloat(styles.lineHeight)/baseSize||1.2;
- const measure=document.createElement('div');
- measure.textContent=text.textContent;
- Object.assign(measure.style,{position:'fixed',left:'-100000px',top:'0',width:width+'px',height:'auto',minHeight:'0',maxHeight:'none',overflow:'visible',display:'block',padding:'0',border:'0',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:baseSize+'px',lineHeight:String(lineHeight),fontFamily:styles.fontFamily,fontWeight:styles.fontWeight,fontStyle:styles.fontStyle,letterSpacing:styles.letterSpacing});
- for(const property of ['font-family','font-weight','font-style'])measure.style.setProperty(property,measure.style.getPropertyValue(property),'important');
- document.body.append(measure);
- // Measure in Arial Bold first; long questions use the narrow face and fit the box.
+ // Measure contestant text in its actual grid or flex box, including any scrollbars.
+ const measure=allowNarrow?document.createElement('div'):text;
+ if(allowNarrow){
+  measure.textContent=text.textContent;
+  Object.assign(measure.style,{position:'fixed',left:'-100000px',top:'0',width:width+'px',height:'auto',minHeight:'0',maxHeight:'none',overflow:'visible',display:'block',padding:'0',border:'0',whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:baseSize+'px',lineHeight:String(lineHeight),fontFamily:styles.fontFamily,fontWeight:styles.fontWeight,fontStyle:styles.fontStyle,letterSpacing:styles.letterSpacing});
+  for(const property of ['font-family','font-weight','font-style'])measure.style.setProperty(property,measure.style.getPropertyValue(property),'important');
+  document.body.append(measure);
+ }
  const useNarrow=allowNarrow&&measure.getBoundingClientRect().height>4*baseSize*lineHeight+.5;
  if(useNarrow){
   for(const element of [text,measure]){
@@ -1745,20 +1773,21 @@ function fitQuestionText(text,container=text,allowNarrow=true){
  }
  const fits=size=>{
   measure.style.fontSize=size+'px';
-  return measure.getBoundingClientRect().height<=height;
+  if(allowNarrow)return measure.getBoundingClientRect().height<=height;
+  return text.scrollHeight<=Math.min(text.clientHeight,Math.ceil(height));
  };
  let size=baseSize;
  if(useNarrow||!fits(baseSize)){
   // Long questions may grow beyond the original Arial size to use the available box.
-  let low=0,high=useNarrow?Math.max(baseSize,height/lineHeight):baseSize;
+  let low=minFontSize,high=useNarrow?Math.max(baseSize,height/lineHeight):baseSize;
   for(let i=0;i<20;i++){
    const candidate=(low+high)/2;
    if(fits(candidate))low=candidate;else high=candidate;
   }
-  size=Math.max(.5,low);
+  size=low;
  }
  text.style.fontSize=size+'px';
- measure.remove();
+ if(allowNarrow)measure.remove();
 }
 // Load the bundled face before remeasuring questions with its actual metrics.
 document.fonts.load('500 27px "Barlow Condensed"').then(()=>{
@@ -1779,7 +1808,14 @@ function fitProjectorSpeedLayout(){
 const speedLayoutObserver=new ResizeObserver(fitProjectorSpeedLayout);
 speedLayoutObserver.observe($('projectorPlayerQuestion'));
 speedLayoutObserver.observe($('projectorPlayerQuestionText'));
-function fitPlayerQuestion(){fitQuestionText($('questionDisplayText'),$('questionDisplay').classList.contains('player-obstacle-active')?$('playerQuestionTextArea'):$('questionDisplay'),false);}
+function fitPlayerQuestion(){
+ const text=$('questionDisplayText'),display=$('questionDisplay');
+ const contestant=role==='player';
+ let container=display;
+ if(display.classList.contains('player-obstacle-active'))container=$('playerQuestionTextArea');
+ else if(contestant&&display.classList.contains('round-media-active'))container=text;
+ fitQuestionText(text,container,{allowNarrow:false,fontWeight:contestant?'400':'700',minFontSize:contestant?16:.5});
+}
 function scaleProjectorScoreboard(){if(!$('projectorView')||$('projectorView').classList.contains('hidden'))return;const panel=document.querySelector('.projector-score-panel'),board=$('projectorScoreboard');if(!panel||!board)return;const players=board.querySelectorAll('.projector-player');if(!players.length){board.style.setProperty('--projector-rows','1');board.style.setProperty('--projector-scale','1');return;}const rowHeight=board.clientHeight/players.length,scale=Math.max(.15,Math.min(1,rowHeight/148.5,board.clientWidth/607.5));board.style.setProperty('--projector-rows',String(players.length));board.style.setProperty('--projector-scale',String(scale));}
 const projectorObserver=new ResizeObserver(()=>{scaleProjectorScoreboard();fitProjectorQuestion();});projectorObserver.observe(document.querySelector('.projector-score-panel'));projectorObserver.observe(document.querySelector('.projector-question-panel'));window.addEventListener('resize',()=>{scaleProjectorScoreboard();fitProjectorQuestion();});
 const projectorHorizontalScores=$('projectorHorizontalScores');
@@ -2061,6 +2097,7 @@ async function saveRoundQuestion(round,index,existing,prompt,answer){
  refreshSpotlightControls(latest);syncHostOpeningAnswer(latest);
 }
 function formatClock(ms){const total=Math.max(0,Math.ceil(ms/1000));return `${String(Math.floor(total/60)).padStart(2,'0')}:${String(total%60).padStart(2,'0')}`;}
+function independentTimeRemaining(timer,now){return timer.running?Math.max(0,Math.min(timer.remainingMs,timer.deadline-now)):timer.remainingMs;}
 function setPlayerAnswerEnabled(enabled){
  const input=$('answerInput');
  if(input.disabled===!enabled)return;
@@ -2074,10 +2111,11 @@ function updateIndependentTimer(){
  const timer=latest?.independentTimer;
  if(!timer)return;
  const now=displayNow();
- const remaining=timer.running?Math.max(0,Math.min(timer.remainingMs,timer.deadline-now)):timer.remainingMs;
- $('hostIndependentDisplay').textContent=formatClock(remaining);
- $('playerIndependentDisplay').textContent=formatClock(remaining);
- $('projectorIndependentDisplay').textContent=formatClock(remaining);
+ const remaining=independentTimeRemaining(timer,now);
+ const clock=formatClock(remaining);
+ $('hostIndependentDisplay').textContent=clock;
+ $('mcIndependentDisplay').textContent=clock;
+ $('projectorIndependentDisplay').textContent=clock;
  $('independentReset').disabled=timer.running&&remaining>0;
  if(latest.roundMode==='speed'){
   syncSpeedMediaPlayback(now);
@@ -2165,7 +2203,11 @@ function updateTimer(){
    const buzzLabel=buzzButton.querySelector('span');
    const me=latest.players.find(player=>player.id===myId);
    if(buzzLabel)buzzLabel.textContent=latest.roundMode==='obstacle'&&me?.obstacleBuzzed?'ĐÃ BẤM':countdownDeadline?String(buzzerSeconds):winnerSeconds!==null?String(winnerSeconds):'BẤM CHUÔNG';
-   $('playerTimer').textContent=latest.roundMode==='bonus'?`${buzzerSeconds??Math.ceil(latest.bonusRemainingMs/1000)}s`:showOpeningTimer?`${openingSeconds}s`:'--';
+   const answerTimer=latest.independentTimer;
+   let playerSeconds=showOpeningTimer?openingSeconds:null;
+   if(answerTimer&&['obstacle','speed'].includes(latest.roundMode))playerSeconds=Math.ceil(independentTimeRemaining(answerTimer,now)/1000);
+   else if(latest.roundMode==='bonus')playerSeconds=buzzerSeconds??Math.ceil(latest.bonusRemainingMs/1000);
+   $('playerTimer').textContent=playerSeconds===null?'--':`${playerSeconds}s`;
   }
   if(role==='host'){
    if(countdownDeadline){
@@ -2623,7 +2665,7 @@ socket.on('player:overlay:media',media=>{
  showVideoOverlay(media,true);
 });
 
-for(const [id,eventName] of Object.entries(projectorBackgroundEvents)){
+for(const [id,eventName] of Object.entries(hostDisplayEvents)){
  const button=$(id);
  button.onclick=async()=>{
   if(!socket.connected||hostConnectionId!==socket.id)return toast('Đang kết nối lại vào phòng Host.');
@@ -2631,18 +2673,19 @@ for(const [id,eventName] of Object.entries(projectorBackgroundEvents)){
   try{
    const result=await socket.timeout(5000).emitWithAck(eventName,{});
    if(!result.ok)toast(result.error);
-  }catch{toast('Không nhận được phản hồi khi đổi nền máy chiếu.');}
+  }catch{toast('Không nhận được phản hồi khi đổi giao diện.');}
   finally{button.disabled=false;}
  };
 }
 
 function syncPlayerAuxiliaryVisibility(){
  const layout=$('questionDisplay').closest('.player-layout');
- const alwaysVisible=['obstacle','speed'].includes(latest?.roundMode);
+ const hasAnswerEntry=['obstacle','speed'].includes(latest?.roundMode);
  const hidden=layout.classList.contains('scoreboard-hidden');
- layout.classList.toggle('player-details-hidden',hidden&&!alwaysVisible);
+ $('answerForm').classList.toggle('hidden',!hasAnswerEntry);
+ layout.classList.toggle('player-details-hidden',hidden&&!hasAnswerEntry);
  const action=hidden?'Hiện':'Ẩn';
- $('togglePlayerScoreboard').textContent=action+' bảng điểm'+(alwaysVisible?'':' và Câu trả lời gần nhất');
+ $('togglePlayerScoreboard').textContent=action+' bảng điểm'+(hasAnswerEntry?'':' và Câu trả lời gần nhất');
 }
 $('togglePlayerScoreboard').onclick=()=>{
  const layout=$('questionDisplay').closest('.player-layout');
