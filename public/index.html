@@ -167,7 +167,33 @@
       <div class="host-layout-column host-layout-controls">
         <div class="panel host-controls-panel" id="hostControlsPanel" data-host-panel>
           <div class="host-control-heading"><h2>ĐIỀU KHIỂN</h2><label class="projector-volume-control" for="projectorVolume">Âm lượng máy chiếu <input id="projectorVolume" type="range" min="0" max="100" step="1" value="100" aria-label="Âm lượng máy chiếu"><output id="projectorVolumeValue" for="projectorVolume">100%</output></label></div>
-          <div class="statusline host-statusline"><div class="host-timer-audio"><span id="hostTimer" class="timer">--</span><div class="host-control-cue-buttons"><div class="host-control-sound-buttons" aria-label="Âm thanh máy chiếu"><button class="secondary" type="button" data-projector-sound="win">Win</button><button class="secondary" type="button" data-projector-sound="cang1">Cang1</button><button class="secondary" type="button" data-projector-sound="cang2">Cang2</button><button class="secondary" type="button" data-projector-sound="cang3">Cang3</button><button class="secondary" type="button" data-projector-sound="correctDP">CorrectDP</button><button class="secondary" type="button" data-projector-sound="wrongDP">WrongDP</button><button class="secondary" type="button" data-projector-sound="stopAllSFX">StopAllSFX</button><button class="secondary" type="button" data-projector-sound="introLmao">Lmao</button></div><div class="host-control-video-buttons" role="group" aria-label="Điều khiển video máy chiếu"><button class="secondary" type="button" id="playVidVD1">VidVD1</button><button class="secondary" type="button" id="playVidVD2">VidVD2</button><button class="secondary" type="button" id="playBlank" data-projector-sound="blank">Blank</button><button class="secondary" type="button" id="closeVideo">CloseVideo</button><button class="secondary" type="button" id="greenScreen">GreenScreen</button><button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">SoundInPlayers</button></div></div></div></div>
+          <div class="statusline host-statusline">
+            <div class="host-timer-audio">
+              <span id="hostTimer" class="timer">--</span>
+              <div class="host-control-cue-buttons">
+                <div class="host-control-sound-buttons" aria-label="Âm thanh máy chiếu">
+                  <button class="secondary" type="button" data-projector-sound="win">Win</button>
+                  <button class="secondary" type="button" data-projector-sound="cang1">Cang1</button>
+                  <button class="secondary" type="button" data-projector-sound="cang2">Cang2</button>
+                  <button class="secondary" type="button" data-projector-sound="cang3">Cang3</button>
+                  <button class="secondary" type="button" data-projector-sound="correctDP">CorrectDP</button>
+                  <button class="secondary" type="button" data-projector-sound="wrongDP">WrongDP</button>
+                  <button class="secondary" type="button" data-projector-sound="stopAllSFX">StopAllSFX</button>
+                  <button class="secondary" type="button" data-projector-sound="introLmao">Lmao</button>
+                </div>
+                <div class="host-control-video-buttons" role="group" aria-label="Điều khiển video máy chiếu">
+                  <button class="secondary" type="button" id="playVidVD1">VidVD1</button>
+                  <button class="secondary" type="button" id="playVidVD2">VidVD2</button>
+                  <button class="secondary" type="button" id="playBlank" data-projector-sound="blank">Blank</button>
+                  <button class="secondary" type="button" id="closeVideo">CloseVideo</button>
+                  <button class="secondary" type="button" id="greenScreen" aria-pressed="false">GreenScreen</button>
+                  <button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">SoundInPlayers</button>
+                  <button class="secondary" type="button" id="obsStreamScreen" aria-pressed="false">OBS<wbr>StreamScreen</button>
+                  <button class="secondary" type="button" id="olympiaUi" disabled>OlympiaUI</button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="winner" id="hostWinner">Chưa có người bấm chuông</div>
           <div class="host-round-settings">
             <label class="buzzer-duration">Thời gian mở chuông (giây)<input id="duration" type="number" min="1" max="300" value="5"></label>
@@ -184,7 +210,15 @@
         </div>
       </div>
       <div class="host-layout-column host-layout-scores">
-        <div class="panel host-score-panel" id="hostScorePanel" data-host-panel><div class="scorehead"><h2>Bảng điểm</h2><span id="playerCount" class="muted">0 người</span><button id="toggleHostScoreEdit" class="secondary" type="button" aria-controls="hostPlayers" aria-expanded="false">Sửa</button></div><div id="hostPlayers" class="players"></div></div>
+        <div class="panel host-score-panel" id="hostScorePanel" data-host-panel>
+          <div class="scorehead">
+            <button id="toggleRoomLock" class="secondary" type="button" aria-pressed="false">Khóa phòng</button>
+            <h2>Bảng điểm</h2>
+            <span id="playerCount" class="muted">0 người</span>
+            <button id="toggleHostScoreEdit" class="secondary" type="button" aria-controls="hostPlayers" aria-expanded="false">Sửa</button>
+          </div>
+          <div id="hostPlayers" class="players"></div>
+        </div>
       </div>
       <div class="host-layout-column">
         <div class="panel host-answers-panel" id="hostAnswersPanel" data-host-panel><div class="answerhead"><div><h2>Câu trả lời mới nhất của mỗi thí sinh</h2><p class="muted">Thời gian tính từ lúc Host mở lượt.</p></div><div class="host-answer-actions"><span id="answerCount" class="muted">0 câu trả lời</span><button id="gradeAnswers" class="secondary" type="button" disabled>Chấm đáp án</button></div></div><div id="hostAnswers" class="answers"><p class="muted">Chưa có câu trả lời.</p></div></div>

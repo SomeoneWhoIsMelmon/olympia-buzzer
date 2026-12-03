@@ -27,7 +27,15 @@ function syncServerClock(){if(!socket.connected)return;const sentAt=performance.
 function scoreboardPlayers(state){
  return state.roundMode==='bonus'?state.players.filter(player=>state.bonusPlayerIds?.includes(player.id)):state.players;
 }
-function canPlayerBuzz(){if(!playerConnected()||!latest)return false;const me=latest.players.find(player=>player.id===myId);if(latest.roundMode==='obstacle')return Boolean(latest.obstacleStarted&&me&&!me.obstacleBuzzUsed);if(latest.roundMode==='bonus')return Boolean(me&&latest.bonusPlayerIds?.includes(myId)&&latest.bonusArmed&&latest.status==='playing'&&!me.buzzedAt&&(!latest.bonusStarted||(latest.deadline&&Date.now()<latest.deadline)));if(latest.status!=='playing'||latest.buzzerCountdownDeadline||!latest.deadline||Date.now()>=latest.deadline)return false;if(latest.roundMode==='finish'&&latest.finishPlayerId===myId)return false;return latest.buzzerAlwaysOpen?!Boolean(me&&me.buzzedAt):!latest.winnerId;}
+function canPlayerBuzz(){
+ if(!playerConnected()||!latest?.buzzerWindowId)return false;
+ const me=latest.players.find(player=>player.id===myId);
+ if(!me)return false;
+ if(latest.roundMode==='obstacle')return !me.obstacleBuzzUsed;
+ if(latest.roundMode==='bonus')return Boolean(latest.bonusPlayerIds?.includes(myId)&&!me.buzzedAt);
+ if(latest.roundMode==='finish'&&latest.finishPlayerId===myId)return false;
+ return latest.buzzerAlwaysOpen?!me.buzzedAt:!latest.winnerId;
+}
 function setProjectorVolume(volume){if(!Number.isFinite(volume))return;projectorVolume=Math.max(0,Math.min(1,volume));if(projectorMasterGain){projectorMasterGain.gain.setTargetAtTime(projectorVolume,audioCtx.currentTime,.02);}if(role==='projector'){$('projectorView').querySelectorAll('video').forEach(video=>{video.volume=projectorVolume;});}if(role==='host'&&$('projectorVolume')){$('projectorVolume').value=String(Math.round(projectorVolume*100));$('projectorVolumeValue').value=`${Math.round(projectorVolume*100)}%`;}}
 function getProjectorOutput(){if(!projectorMasterGain){projectorMasterGain=audioCtx.createGain();projectorMasterGain.gain.value=projectorVolume;projectorMasterGain.connect(audioCtx.destination);}return projectorMasterGain;}
 let projectorAudioVersions;
@@ -1001,6 +1009,8 @@ function leavePlayerSession(code=''){
  clearSpeedMedia();
  activeRoundMedia=null;
  role=null;roomCode=null;myId=null;latest=null;playerConnectionId=null;
+ buzzPointerPress=null;
+ buzzKeyboardPress=null;
  $('joinCode').value=code;
  $('playerTeam').innerHTML='<option value="">Đợi tải danh sách đội…</option>';
  show('playerSetup');
@@ -1217,11 +1227,43 @@ $('projectorVolume').addEventListener('input',()=>{
   setProjectorVolume(latest?.projectorVolume??1);
  });
 });
-let buzzPointerId=null,buzzPointerEligible=false;
-document.addEventListener('pointerdown',event=>{if(role!=='player')return;const rect=$('buzzButton').getBoundingClientRect();const inside=event.clientX>=rect.left&&event.clientX<=rect.right&&event.clientY>=rect.top&&event.clientY<=rect.bottom;if(!inside)return;buzzPointerId=event.pointerId;buzzPointerEligible=canPlayerBuzz();},true);
-document.addEventListener('pointerup',event=>{if(event.pointerId!==buzzPointerId)return;const rect=$('buzzButton').getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){buzzPointerEligible=false;buzzPointerId=null;}},true);
-document.addEventListener('pointercancel',event=>{if(event.pointerId===buzzPointerId){buzzPointerEligible=false;buzzPointerId=null;}},true);
-$('buzzButton').onclick=async event=>{if(event.detail>0){const startedWhileOpen=buzzPointerEligible;buzzPointerEligible=false;buzzPointerId=null;if(!startedWhileOpen)return;}if(!canPlayerBuzz())return;const r=await emitAck('player:buzz');if(!r.ok)toast(r.error);};
+const buzzButton=$('buzzButton');
+let buzzPointerPress=null,buzzKeyboardPress=null;
+document.addEventListener('pointerdown',event=>{
+ if(role!=='player')return;
+ const rect=buzzButton.getBoundingClientRect();
+ if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)return;
+ buzzPointerPress={pointerId:event.pointerId,windowId:canPlayerBuzz()?latest.buzzerWindowId:null};
+},true);
+document.addEventListener('pointerup',event=>{
+ if(event.pointerId!==buzzPointerPress?.pointerId)return;
+ const rect=buzzButton.getBoundingClientRect();
+ if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)buzzPointerPress=null;
+},true);
+document.addEventListener('pointercancel',event=>{
+ if(event.pointerId===buzzPointerPress?.pointerId)buzzPointerPress=null;
+},true);
+buzzButton.addEventListener('keydown',event=>{
+ if(event.key!=='Enter'&&event.key!==' ')return;
+ if(event.repeat){event.preventDefault();return;}
+ buzzKeyboardPress={key:event.key,windowId:canPlayerBuzz()?latest.buzzerWindowId:null};
+});
+document.addEventListener('keyup',event=>{
+ const press=buzzKeyboardPress;
+ if(press?.key!==event.key)return;
+ // Space activates the button after keyup, so keep its window ID for that click.
+ setTimeout(()=>{if(buzzKeyboardPress===press)buzzKeyboardPress=null;},0);
+},true);
+buzzButton.onclick=async event=>{
+ let windowId=latest?.buzzerWindowId;
+ if(event.detail>0)windowId=buzzPointerPress?.windowId;
+ else if(buzzKeyboardPress)windowId=buzzKeyboardPress.windowId;
+ buzzPointerPress=null;
+ buzzKeyboardPress=null;
+ if(!windowId||!canPlayerBuzz()||windowId!==latest.buzzerWindowId)return;
+ const result=await emitAck('player:buzz',{buzzerWindowId:windowId});
+ if(!result.ok)toast(result.error);
+};
 $('answerForm').addEventListener('submit',async e=>{e.preventDefault();if(!playerConnected())return toast('Đang kết nối lại vào phòng thi.');const input=$('answerInput');const answer=input.value.trim();if(!answer)return toast('Bạn chưa nhập câu trả lời.');$('submitAnswer').disabled=true;const r=await emitAck('player:answer',{answer});$('submitAnswer').disabled=Boolean(input.disabled)||!playerConnected();if(!r.ok)return toast(r.error);if(input.value.trim()===answer)input.value='';$('lastAnswerText').textContent=answer;$('lastAnswerTime').textContent=`Đã gửi lúc ${formatElapsed(r.elapsedMs)}`;$('answerMessage').textContent=`Đã ghi nhận câu trả lời lúc ${formatElapsed(r.elapsedMs)}. Bạn có thể gửi tiếp.`;$('answerMessage').className='answer-confirm';if(!input.disabled)input.focus();});
 $('answerInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('answerForm').requestSubmit();}});
 function formatElapsed(ms){const m=Math.floor(ms/60000),s=Math.floor(ms%60000/1000),x=ms%1000;return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}.${String(x).padStart(3,'0')}`;}
@@ -1244,7 +1286,10 @@ socket.on('projector:obstacle:answers',({rows,verdicts}={})=>{if(role!=='project
 socket.on('projector:obstacle:verdict',({row,verdict}={})=>{if(role!=='projector'||!Number.isInteger(row))return;projectorObstacleVerdicts[row]=verdict;if(verdict==='S')hideProjectorObstacleQuestion();if(latest?.roundMode==='obstacle')renderProjectorObstacle(latest);});
 socket.on('projector:obstacle:question-presentation',({action}={})=>{if(role==='projector'&&action==='show')scheduleProjectorObstacleQuestionEntrance();});
 function renderBase(state){const previous=latest;if(!state)return;queueNewProjectorBuzzes(state,previous);latest=state;if(role==='player')syncPlayerAuxiliaryVisibility();if(role==='host'&&$('finishNshv')){$('finishNshv').classList.toggle('finish-nshv-active',Boolean(state.finishNshv));$('finishNshv').setAttribute('aria-pressed',String(Boolean(state.finishNshv)));}if(Number.isFinite(state.projectorVolume))setProjectorVolume(state.projectorVolume);if(role==='projector')syncProjectorOpeningMusic(state);if(role==='host'&&!$('hostQuestionInput').matches(':focus'))$('hostQuestionInput').value=state.question||'';if(role==='projector'){syncProjectorObstacleQuestionPresentation(state,previous);renderProjector(state,previous);updateTimer();return;}const names={waiting:'ĐANG CHỜ',playing:'CHUÔNG ĐANG MỞ',won:'ĐÃ CÓ NGƯỜI BẤM',locked:'ĐÃ KHÓA',timeout:'HẾT THỜI GIAN'};const winner=state.players.find(p=>p.id===state.winnerId);
-if(role==='host'){$('hostStatus').textContent=names[state.status]||state.status;$('hostStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');$('hostWinner').classList.add('hidden');$('hostWinner').textContent='';$('alwaysOpen').checked=Boolean(state.buzzerAlwaysOpen);const players=scoreboardPlayers(state);$('playerCount').textContent=`${players.length} người`;renderHostPlayers(players,state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId,state);renderBuzzes(state.buzzes||[]);$('startRoundDelayed').disabled=Boolean(state.buzzerCountdownDeadline);}
+if(role==='host'){
+ $('toggleRoomLock').setAttribute('aria-pressed',String(Boolean(state.playerJoinLocked)));
+ $('hostStatus').textContent=names[state.status]||state.status;$('hostStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');$('hostWinner').classList.add('hidden');$('hostWinner').textContent='';$('alwaysOpen').checked=Boolean(state.buzzerAlwaysOpen);const players=scoreboardPlayers(state);$('playerCount').textContent=`${players.length} người`;renderHostPlayers(players,state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId,state);renderBuzzes(state.buzzes||[]);$('startRoundDelayed').disabled=Boolean(state.buzzerCountdownDeadline);
+}
  if(role==='player'){
   if(state.roundMode==='speed'){
    const timer=state.independentTimer;
@@ -1255,10 +1300,42 @@ if(role==='host'){$('hostStatus').textContent=names[state.status]||state.status;
    if(isAnswering&&!wasAnswering){$('answerInput').value='';$('answerInput').disabled=false;setTimeout(()=>$('answerInput').focus(),0);}
    const canSubmitAnswer=isAnswering;$('answerInput').disabled=!canSubmitAnswer;$('submitAnswer').disabled=!canSubmitAnswer;$('answerMessage').textContent=canSubmitAnswer?'Bạn có thể gửi nhiều câu trả lời cho đến khi hết giờ. Nhấn Enter để gửi nhanh (Shift + Enter để xuống dòng).':'Chờ Host bắt đầu hoặc tiếp tục thời gian trả lời...';$('answerMessage').className='muted';
   }
-  $('playerStatus').textContent=names[state.status]||state.status;$('playerStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');const me=state.players.find(p=>p.id===myId);$('playerIdentity').textContent=me?.name||'';$('myScore').textContent=me?me.score:0;if(me&&me.latestAnswer){$('lastAnswerText').textContent=me.latestAnswer.answer;$('lastAnswerTime').textContent=`Đã gửi lúc ${formatElapsed(me.latestAnswer.elapsedMs)}`;}const canBuzz=!(state.roundMode==='bonus'&&me?.buzzedAt)&&state.status==='playing'&&!state.buzzerCountdownDeadline&&!(state.roundMode==='finish'&&state.finishPlayerId===myId)&&(state.buzzerAlwaysOpen?!Boolean(me&&me.buzzedAt):!state.winnerId);$('buzzButton').disabled=!canBuzz;$('buzzButton').classList.toggle('ready',canBuzz);$('buzzButton').classList.toggle('pressed',state.buzzerAlwaysOpen?Boolean(me&&me.buzzedAt):state.winnerId===myId);
+  $('playerStatus').textContent=names[state.status]||state.status;$('playerStatus').className='status '+(state.status==='playing'?'live':state.status==='won'?'won':'');const me=state.players.find(p=>p.id===myId);$('playerIdentity').textContent=me?.name||'';$('myScore').textContent=me?me.score:0;if(me&&me.latestAnswer){$('lastAnswerText').textContent=me.latestAnswer.answer;$('lastAnswerTime').textContent=`Đã gửi lúc ${formatElapsed(me.latestAnswer.elapsedMs)}`;}
+  const canBuzz=canPlayerBuzz();
+  const hasBuzzed=state.buzzerAlwaysOpen?Boolean(me?.buzzedAt):state.winnerId===myId;
+  buzzButton.disabled=!canBuzz;
+  buzzButton.classList.toggle('ready',canBuzz);
+  buzzButton.classList.toggle('pressed',state.roundMode==='obstacle'?Boolean(me?.obstacleBuzzed):hasBuzzed);
   $('playerMessage').textContent=state.buzzerCountdownDeadline?'Chuông sẽ mở sau khi đếm ngược kết thúc.':state.buzzerAlwaysOpen&&state.status==='playing'?(me&&me.buzzedAt?'Bạn đã bấm chuông. Hãy chờ Host!':'Chuông luôn mở – mỗi thí sinh được bấm một lần!'):winner?(winner.id===myId?'Bạn đã bấm chuông đầu tiên!':`${winner.name} đã bấm chuông trước.`):state.status==='playing'?'Chuông đã mở – hãy bấm thật nhanh!':state.status==='timeout'?'Đã hết thời gian.':state.status==='locked'?'Chuông đã khóa. Ô trả lời hoạt động theo đồng hồ riêng.':'Chờ Host mở chuông…';$('playerScoreboard').innerHTML='';const fastestId=state.roundMode!=='bonus'&&state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;scoreboardPlayers(state).forEach(p=>$('playerScoreboard').append(scoreRow(p,false,p.id===fastestId)));
  }
 updateTimer();updateIndependentTimer();}
+const projectorBackgroundEvents={
+ greenScreen:'host:green-screen:toggle',
+ obsStreamScreen:'host:obs-stream-screen:toggle'
+};
+function syncProjectorBackground(state){
+ if(role==='host'){
+  for(const id of Object.keys(projectorBackgroundEvents)){
+   const enabled=Boolean(state[id]);
+   const button=$(id);
+   button.classList.toggle('is-active',enabled);
+   button.setAttribute('aria-pressed',String(enabled));
+  }
+ }
+ const projector=role==='projector';
+ const green=Boolean(state.greenScreen);
+ const transparent=Boolean(state.obsStreamScreen);
+ const overlayEnabled=projector&&(green||transparent);
+ const obstacle=state.roundMode==='obstacle';
+ const obstacleQuestion=obstacle&&Boolean(state.obstacleStarted&&state.obstacleGreenScreenQuestion);
+ const overlayRound=['intro','opening','finish','bonus','summary'].includes(state.roundMode)
+  ||(obstacle&&(!state.obstacleStarted||obstacleQuestion))
+  ||(state.roundMode==='speed'&&!state.speedQuestionOpened);
+ $('projectorFullscreen').classList.toggle('hidden',overlayEnabled);
+ document.body.classList.toggle('projector-green-screen',projector&&green&&overlayRound);
+ document.body.classList.toggle('projector-obs-stream-screen',projector&&transparent&&overlayRound);
+ $('projectorView').classList.toggle('projector-obstacle-overlay-question',overlayEnabled&&obstacleQuestion);
+}
 function render(state){
  const questionChanged=state&&['roundMode','question','openingQuestionRound','openingQuestionIndex','finishQuestionIndex'].some(key=>state[key]!==latest?.[key]);
  if(state){
@@ -1273,17 +1350,7 @@ function render(state){
    notice.classList.toggle('hidden',!message);
    if(notice.textContent!==message)notice.textContent=message;
   }
-  const enabled=Boolean(state.greenScreen);
-  $('projectorFullscreen').classList.toggle('hidden',role==='projector'&&enabled);
-  if(role==='host'){
-   $('greenScreen').classList.toggle('is-active',enabled);
-   $('greenScreen').setAttribute('aria-pressed',String(enabled));
-  }
-  const obstacle=state.roundMode==='obstacle';
-  const obstacleQuestion=obstacle&&Boolean(state.obstacleStarted)&&Boolean(state.obstacleGreenScreenQuestion);
-  const greenRound=['intro','opening','finish','bonus','summary'].includes(state.roundMode)||(obstacle&&(!state.obstacleStarted||obstacleQuestion))||(state.roundMode==='speed'&&!state.speedQuestionOpened);
-  document.body.classList.toggle('projector-green-screen',role==='projector'&&enabled&&greenRound);
-  $('projectorView').classList.toggle('projector-obstacle-green-question',role==='projector'&&enabled&&obstacleQuestion);
+  syncProjectorBackground(state);
  }
  renderBase(state);
  if(!state)return;
@@ -1302,7 +1369,7 @@ function render(state){
   else if(!finish){projectorFinishPresentationActive=false;clearProjectorFinishAnimationTimeout();view.classList.remove('projector-finish-hidden','projector-finish-entering','projector-finish-exiting');hideProjectorFinishStartGraphic();}
  }
  if(role==='projector'){const intro=state.roundMode==='intro',obstacle=state.roundMode==='obstacle',speed=state.roundMode==='speed',individualOpening=state.roundMode==='opening'&&Boolean(state.spotlightPlayerId)&&state.spotlightRound!=='Lượt chung',started=Boolean(state.obstacleStarted);$('projectorView').classList.toggle('projector-intro-mode',intro);$('projectorView').classList.toggle('projector-speed-mode',speed);$('projectorView').classList.toggle('projector-opening-individual-spotlight',individualOpening);$('projectorView').classList.toggle('projector-obstacle-mode',obstacle);$('projectorView').classList.toggle('projector-obstacle-started',obstacle&&started);$('projectorObstacleView').classList.toggle('hidden',!obstacle||!started);renderProjectorFinishStartGraphic(state);if(obstacle&&started){renderProjectorObstacle(state);renderProjectorObstacleBuzzes(state);}}
- if(role==='player'&&state.roundMode==='obstacle'){const me=state.players.find(player=>player.id===myId),canBuzz=Boolean(state.obstacleStarted&&me&&!me.obstacleBuzzUsed),canAnswer=Boolean(state.independentTimer?.running&&state.independentTimer.remainingMs>0&&me&&!me.obstacleBuzzUsed);$('buzzButton').disabled=!canBuzz;$('buzzButton').classList.toggle('ready',canBuzz);$('buzzButton').classList.toggle('pressed',Boolean(me?.obstacleBuzzed));$('answerInput').disabled=!canAnswer;$('submitAnswer').disabled=!canAnswer;}
+ if(role==='player'&&state.roundMode==='obstacle'){const me=state.players.find(player=>player.id===myId),canAnswer=Boolean(state.independentTimer?.running&&state.independentTimer.remainingMs>0&&me&&!me.obstacleBuzzUsed);$('answerInput').disabled=!canAnswer;$('submitAnswer').disabled=!canAnswer;}
  if(role==='host'){syncHostObstacleMode();const revealed=new Set(state.obstaclePictureRevealed||[]);if(revealed.size!==hostObstacleRevealed.size||[...revealed].some(tile=>!hostObstacleRevealed.has(tile))){hostObstacleRevealed=revealed;renderHostObstacleBoard();}}
  if(role==='mc')renderMcView(state);
  if(role==='player'){renderPlayerQuestion(state);const player=state.players.find(item=>item.id===myId);if(!player?.latestAnswer){$('lastAnswerText').textContent='';$('lastAnswerTime').textContent='';}}
@@ -1724,6 +1791,12 @@ const playerQuestionObserver=new ResizeObserver(()=>fitPlayerQuestion());playerQ
 function scoreRow(p,actions,highlight=false){const row=document.createElement('div');row.className='playerrow';if(highlight||(latest?.roundMode==='obstacle'&&p.obstacleBuzzed))row.classList.add('fastest-buzzer');if(actions&&p.focused===false){row.classList.add('unfocused-player');row.title='Thí sinh đang rời khỏi trang này hoặc không focus vào trang.';}const name=document.createElement('div');name.innerHTML=`<div class="playername"><i class="${p.connected?'connected':'connected disconnected'}"></i></div><div class="playerteam"></div>`;name.querySelector('.playername').append(document.createTextNode(p.name));name.querySelector('.playerteam').textContent=p.team;const pts=document.createElement('div');pts.className='points';pts.textContent=p.score;row.append(name,pts);if(actions){const a=document.createElement('div');a.className='scoreactions';const customInput=document.createElement('input');customInput.type='number';customInput.min='-100';customInput.max='1000';customInput.step='1';customInput.placeholder='Điểm';customInput.setAttribute('aria-label',`Số điểm thay đổi cho ${p.name}`);const customButton=document.createElement('button');customButton.textContent='✓';customButton.setAttribute('aria-label',`Áp dụng điểm cho ${p.name}`);customButton.title='Áp dụng số điểm đã nhập';customButton.onclick=()=>{const delta=Number(customInput.value);if(!Number.isInteger(delta)||delta< -100||delta>1000)return toast('Nhập số nguyên từ -100 đến 1000.');changeScore(p.id,delta);};a.append(customInput,customButton);const rm=document.createElement('button');rm.textContent='×';rm.title='Xóa người chơi';rm.onclick=()=>emitAck('host:remove',{playerId:p.id});a.append(rm);row.append(a);}return row;}
 async function changeScore(playerId,delta){const r=await emitAck('host:score',{playerId,delta});if(!r.ok){toast(r.error);return false;}return true;}
 async function judgeObstacleBuzzer(playerId,correct){if(!correct){const player=latest?.players?.find(item=>item.id===playerId);if(!window.confirm(`Bạn có muốn chấm sai và dừng phần thi của thí sinh ${player?.name||''} không?`))return;}let expectedPoints;if(correct){const preview=await emitAck('host:obstacle:bonus',{playerId});if(!preview.ok)return toast(preview.error);expectedPoints=preview.points;if(!window.confirm(`Bạn có muốn cộng thêm cho thí sinh này ${expectedPoints} điểm do trả lời đúng CNV không?`))return;}const result=await emitAck('host:obstacle:judge',{playerId,correct,expectedPoints});if(!result.ok){toast(result.error);return;}if(correct){for(let tile=1;tile<=5;tile++)hostObstacleRevealed.add(String(tile));hostObstacleVerdicts=Object.fromEntries([1,2,3,4,5].map(row=>[row,'Đ']));renderHostObstacleBoard();}toast(correct?`Đã cộng ${result.points} điểm CNV.`:'Đã ghi nhận thí sinh trả lời sai.');}
+$('toggleRoomLock').onclick=async()=>{
+ const locked=!latest?.playerJoinLocked;
+ const result=await emitAck('host:room-lock',{locked});
+ if(!result.ok)return toast(result.error);
+ toast(locked?'Đã khóa phòng.':'Đã mở khóa phòng.');
+};
 $('toggleHostScoreEdit').onclick=event=>{
  const button=event.currentTarget;
  const editing=$('hostPlayers').classList.toggle('is-editing');
@@ -2086,13 +2159,10 @@ function updateTimer(){
   }
   if(role==='mc')$('playerTimer').textContent=showOpeningTimer?`${openingSeconds}s`:buzzerSeconds===null?'--':`${buzzerSeconds}s`;
   if(role==='player'){
-   const canBuzz=canPlayerBuzz();
-   $('buzzButton').disabled=!canBuzz;
-   $('buzzButton').classList.toggle('ready',canBuzz);
    const firstBuzzerId=fastestBuzzerId(latest.buzzes);
    const wonByPlayer=latest.buzzerAlwaysOpen?firstBuzzerId===myId:latest.winnerId===myId;
    const winnerSeconds=latest.winnerCountdownDeadline&&wonByPlayer?Math.max(0,Math.ceil((latest.winnerCountdownDeadline-now)/1000)):null;
-   const buzzLabel=$('buzzButton').querySelector('span');
+   const buzzLabel=buzzButton.querySelector('span');
    const me=latest.players.find(player=>player.id===myId);
    if(buzzLabel)buzzLabel.textContent=latest.roundMode==='obstacle'&&me?.obstacleBuzzed?'ĐÃ BẤM':countdownDeadline?String(buzzerSeconds):winnerSeconds!==null?String(winnerSeconds):'BẤM CHUÔNG';
    $('playerTimer').textContent=latest.roundMode==='bonus'?`${buzzerSeconds??Math.ceil(latest.bonusRemainingMs/1000)}s`:showOpeningTimer?`${openingSeconds}s`:'--';
@@ -2288,7 +2358,8 @@ function leaveProjectorSession(){
  roomCode=null;
  latest=null;
  activeRoundMedia=null;
- document.body.classList.remove('projector-green-screen','projector-answer-reveal');
+ document.body.classList.remove('projector-green-screen','projector-obs-stream-screen','projector-answer-reveal');
+ $('projectorView').classList.remove('projector-obstacle-overlay-question');
  updateTimer();
  show('projectorSetup');
 }
@@ -2373,8 +2444,10 @@ socket.on('disconnect',()=>{
  }
  if(role==='player'){
   playerConnectionId=null;
-  $('buzzButton').disabled=true;
-  $('buzzButton').classList.remove('ready');
+  buzzPointerPress=null;
+  buzzKeyboardPress=null;
+  buzzButton.disabled=true;
+  buzzButton.classList.remove('ready');
   $('submitAnswer').disabled=true;
  }
  toast('Mất kết nối máy chủ. Đang thử kết nối lại…');
@@ -2550,12 +2623,18 @@ socket.on('player:overlay:media',media=>{
  showVideoOverlay(media,true);
 });
 
-$('greenScreen').setAttribute('aria-pressed','false');
-$('greenScreen').onclick=async()=>{
- const button=$('greenScreen');button.disabled=true;
- try{const result=await emitAck('host:green-screen:toggle');if(!result.ok)toast(result.error);}
- finally{button.disabled=false;}
-};
+for(const [id,eventName] of Object.entries(projectorBackgroundEvents)){
+ const button=$(id);
+ button.onclick=async()=>{
+  if(!socket.connected||hostConnectionId!==socket.id)return toast('Đang kết nối lại vào phòng Host.');
+  button.disabled=true;
+  try{
+   const result=await socket.timeout(5000).emitWithAck(eventName,{});
+   if(!result.ok)toast(result.error);
+  }catch{toast('Không nhận được phản hồi khi đổi nền máy chiếu.');}
+  finally{button.disabled=false;}
+ };
+}
 
 function syncPlayerAuxiliaryVisibility(){
  const layout=$('questionDisplay').closest('.player-layout');
