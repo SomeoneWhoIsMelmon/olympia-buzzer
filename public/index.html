@@ -364,7 +364,7 @@
 </section>
 <section id="playerView" class="hidden player-page">
   <div class="topline player-topline"><div><div class="eyebrow">PHÒNG</div><div class="roomcode" id="playerRoomCode">------</div></div><div class="teamtag" id="playerIdentity"></div></div>
-  <div class="panel playpanel player-layout scoreboard-hidden player-details-hidden">
+  <div class="panel playpanel player-layout">
     <div class="player-statusline">
       <span id="playerStatus" class="status">ĐANG CHỜ</span>
       <div class="player-round-clock">
@@ -373,7 +373,19 @@
       </div>
       <h1 id="playerRoundTitle" class="player-round-title" hidden></h1>
     </div>
-    <div class="question-display" id="questionDisplay"><div id="playerObstacleBoard" class="player-obstacle-board hidden"><div class="player-obstacle-picture-slot"><div id="playerObstaclePicture" class="projector-obstacle-picture player-obstacle-picture"></div></div><div id="playerObstacleRows" class="projector-obstacle-rows player-obstacle-rows"></div></div><div id="playerQuestionTextArea" class="player-question-text-area"><span id="questionDisplayText" class="question-display-text"></span></div><div id="questionDisplayMedia" class="question-display-media hidden"></div></div>
+    <p id="mcObstacleCnvPreview" class="mc-obstacle-label hidden"></p>
+    <div class="question-display" id="questionDisplay">
+      <div id="playerObstacleBoard" class="player-obstacle-board hidden">
+        <div class="player-obstacle-picture-slot"><div id="playerObstaclePicture" class="projector-obstacle-picture player-obstacle-picture"></div></div>
+        <div class="player-obstacle-crossword">
+          <p id="mcObstacleCnv" class="mc-obstacle-label hidden"></p>
+          <div id="playerObstacleRows" class="projector-obstacle-rows player-obstacle-rows"></div>
+          <p id="mcObstacleKeyword" class="mc-obstacle-label hidden"></p>
+        </div>
+      </div>
+      <div id="playerQuestionTextArea" class="player-question-text-area"><span id="questionDisplayText" class="question-display-text"></span></div>
+      <div id="questionDisplayMedia" class="question-display-media hidden"></div>
+    </div>
     <div class="mc-message-row hidden" id="mcMessageRow">
       <section class="mc-message-panel" id="mcMessagePanel" aria-label="Trao đổi từ host"><div id="mcMessage" role="status"></div></section>
       <div class="mc-message-info" id="mcMessageInfo"></div>
@@ -383,16 +395,17 @@
       <h2 id="mcSubmissionsTitle">Câu trả lời của thí sinh</h2>
       <div id="mcSubmissions"></div>
     </section>
-    <div class="panel player-score-panel hidden" id="playerScorePanel"><h2>Bảng điểm</h2><div id="playerScoreboard" class="players"></div></div>
     <form id="answerForm" class="answer-entry hidden">
-      <textarea id="answerInput" rows="1" maxlength="500" placeholder="NHẬP ĐÁP ÁN" disabled></textarea>
+      <label id="answerInputLabel" class="answer-entry-label" for="answerInput">Trả lời của học sinh</label>
+      <textarea id="answerInput" rows="1" maxlength="500" placeholder="NHẬP ĐÁP ÁN" enterkeyhint="send" aria-labelledby="answerInputLabel" disabled></textarea>
       <button class="primary answer-send" id="submitAnswer" type="submit" disabled>
         Gửi đáp án
         <span class="answer-send-shortcut">(Hoặc Enter)</span>
       </button>
     </form>
     <div class="last-answer">
-      <p>CÂU TRẢ LỜI GẦN NHẤT: <span id="lastAnswerText">Chưa gửi câu trả lời nào.</span></p>
+      <span class="submitted-answer-label">TRẢ LỜI ĐÃ GỬI</span>
+      <p><span class="last-answer-label">CÂU TRẢ LỜI GẦN NHẤT: </span><span id="lastAnswerText"></span><span class="last-answer-empty">Chưa gửi câu trả lời nào.</span></p>
       <small id="lastAnswerTime" class="muted"></small>
     </div>
     <div class="player-bottom-controls">
@@ -402,7 +415,23 @@
     </div>
     <div id="playerMessage" class="muted center">Chờ Host mở chuông…</div>
     <p id="answerMessage" class="muted player-answer-message" aria-live="polite">Chờ Host mở lượt...</p>
-    <div class="scorebox">Điểm của bạn: <strong id="myScore">0</strong> <button id="togglePlayerScoreboard" class="secondary player-score-toggle" type="button" aria-controls="playerScorePanel" aria-expanded="false">Hiện bảng điểm và Câu trả lời gần nhất</button> <button id="togglePlayerFullscreen" class="secondary player-score-toggle" type="button" aria-pressed="false">Bật toàn màn hình</button></div>
+    <div class="player-footer">
+      <section class="panel player-score-panel hidden" id="playerScorePanel" aria-label="Bảng điểm" tabindex="0">
+        <h2>Bảng điểm</h2>
+        <div id="playerScoreboard" class="players"></div>
+      </section>
+      <section class="panel mc-buzz-history" aria-labelledby="mcBuzzHistoryTitle">
+        <div class="answerhead">
+          <h2 id="mcBuzzHistoryTitle">Lịch sử bấm chuông</h2>
+          <span id="mcBuzzCount" class="muted">0 lượt</span>
+        </div>
+        <div id="mcBuzzes" class="answers"></div>
+      </section>
+      <div class="player-footer-actions">
+        <button id="togglePlayerScoreboard" class="secondary player-score-toggle" type="button" aria-controls="playerScorePanel" aria-expanded="false">Hiện bảng điểm</button>
+        <button id="togglePlayerFullscreen" class="secondary player-score-toggle" type="button" aria-pressed="false">Bật toàn màn hình</button>
+      </div>
+    </div>
   </div>
 </section>
 <dialog id="bonusPlayersDialog" class="panel" aria-labelledby="bonusPlayersTitle">

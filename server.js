@@ -59,7 +59,7 @@ function scoreboardPlayerIds(room) {
 }
 function activeBuzzerWindowId(room, now = Date.now()) {
   if (!room.buzzerWindowId) return null;
-  if (room.roundMode === 'obstacle') return room.obstacleStarted ? room.buzzerWindowId : null;
+  if (room.roundMode === 'obstacle') return room.obstacleStarted && !room.obstacleSolved ? room.buzzerWindowId : null;
   if (room.status !== 'playing' || room.buzzerCountdownDeadline) return null;
   if (room.roundMode === 'bonus' && !room.bonusStarted) return room.bonusArmed ? room.buzzerWindowId : null;
   return room.deadline > now ? room.buzzerWindowId : null;
@@ -67,6 +67,7 @@ function activeBuzzerWindowId(room, now = Date.now()) {
 function publicRoom(room) {
   return {
     code: room.code, status: room.status, duration: room.duration, question: room.question || '', playerJoinLocked: Boolean(room.playerJoinLocked),
+    obstacleSolved: Boolean(room.obstacleSolved),
     finishQuestionCount: room.finishQuestionSequence?.length || 0, finishQuestionPointsSequence: (room.finishQuestionSequence || []).map(question => question.points), finishAllowFortyQuestionFour: Boolean(room.finishAllowFortyQuestionFour), finishQuestionIndex: room.finishQuestionIndex,
     finishQuestionPoints: Number.isInteger(room.finishQuestionIndex) ? room.finishQuestionSequence?.[room.finishQuestionIndex]?.points ?? null : null,
     finishEndingQuestionPoints: room.finishEndingQuestionPoints ?? null,
@@ -94,7 +95,7 @@ function publicRoom(room) {
       })};
     }) : [],
     roundMode: room.roundMode || 'opening', obstacleStarted: Boolean(room.obstacleStarted), obstacleSelectedRow: room.obstacleSelectedRow || null, obstacleRowsSelected: [...(room.obstacleRowsSelected || [])], obstaclePictureOpen: Boolean(room.obstaclePictureOpen), obstaclePictureRevealed: [...(room.obstaclePictureRevealed || [])], obstaclePictureEverRevealed: [...(room.obstaclePictureEverRevealed || [])], obstacleBuzzOrder: room.obstacleBuzzOrder || [],
-    players: scoreboardPlayerIds(room).map(id => room.players.get(id)).map(p => ({ id: p.id, name: p.name, team: p.team, score: p.score, connected: p.connected, focused: p.focused !== false, buzzedAt: p.buzzedAt, obstacleBuzzed: Boolean(p.obstacleBuzzed), obstacleBuzzUsed: Boolean(p.obstacleBuzzUsed), obstacleBuzzJudged: Boolean(p.obstacleBuzzJudged), answerSubmitted: Boolean(p.answerSubmitted), latestAnswer: p.latestAnswer || null })),
+    players: scoreboardPlayerIds(room).map(id => room.players.get(id)).map(p => ({ id: p.id, name: p.name, team: p.team, score: p.score, connected: p.connected, focused: p.focused !== false, buzzedAt: p.buzzedAt, obstacleBuzzed: Boolean(p.obstacleBuzzed), obstacleBuzzUsed: Boolean(p.obstacleBuzzUsed), obstacleBuzzJudged: Boolean(p.obstacleBuzzJudged), obstacleRetryId: p.obstacleRetryId ?? null, answerSubmitted: Boolean(p.answerSubmitted), latestAnswer: p.latestAnswer || null })),
     teams: room.teams, answerCount: room.answers.length, answersGraded: Boolean(room.answersGraded), independentTimer: { duration: room.independentTimer.duration, running: room.independentTimer.running, deadline: room.independentTimer.deadline, remainingMs: independentTimeRemaining(room.independentTimer), startedAt: room.independentTimer.startedAt }
   };
 }
@@ -137,8 +138,21 @@ function openAllObstacle(room) {
   }
 }
 function obstacleAnswerCells(answer = '') { const cells = Array(15).fill(''); for (const [index, character] of Array.from(String(answer)).entries()) { if (index >= 15) break; cells[index] = character; } return cells; }
+function obstacleAnswerRows(room) {
+  return room.obstacleCourse.rows.map(row => Array.isArray(row.answerCells) ? row.answerCells.slice(0, 15) : obstacleAnswerCells(row.answer));
+}
 function emitProjectorObstacleAnswers(room, target = `${room.code}:projector`) {
-  io.to(target).emit('projector:obstacle:answers', { rows: room.obstacleCourse.rows.map(row => Array.isArray(row.answerCells) ? row.answerCells.slice(0, 15) : obstacleAnswerCells(row.answer)), verdicts: room.obstacleVerdicts || {} });
+  io.to(target).emit('projector:obstacle:answers', { rows: obstacleAnswerRows(room), verdicts: room.obstacleVerdicts || {} });
+}
+function mcObstacleAnswers(room) {
+  if (room.roundMode !== 'obstacle') return null;
+  const { fullAnswer, keyword } = room.obstacleCourse;
+  if (!room.obstacleStarted) return { fullAnswer };
+  return { rows: obstacleAnswerRows(room), fullAnswer, keyword };
+}
+function emitMcObstacleAnswers(room) {
+  const answers = mcObstacleAnswers(room);
+  if (answers) io.to(`${room.code}:mc`).emit('mc:obstacle:answers', answers);
 }
 function cancelPlayerAnswerReveal(room) {
   clearTimeout(room.playerAnswerRevealTimer);
@@ -428,7 +442,7 @@ io.on('connection', socket => {
     socket.data.role = 'mc';
     socket.join(room.code);
     socket.join(`${room.code}:mc`);
-    ack({ ok: true, state: publicRoom(room), answer: room.mcAnswer || '', message: room.mcMessage || '' });
+    ack({ ok: true, state: publicRoom(room), answer: room.mcAnswer || '', message: room.mcMessage || '', obstacleAnswers: mcObstacleAnswers(room) });
     emitActiveRoundMedia(room, socket.id);
   });
   socket.on('host:mc:answer', ({ answer } = {}) => {
@@ -454,6 +468,7 @@ io.on('connection', socket => {
     const room = {
       code: roomCode, hostId: socket.id, hostName: clean(hostName, 24) || 'Host', question: '', projectorVolume: 1, obstacleVerdicts: {}, obstacleStarted: false, obstacleSelectedRow: null, obstacleRowsSelected: new Set(), obstaclePictureOpen: false, obstaclePictureRevealed: new Set(), obstaclePictureEverRevealed: new Set(), obstacleBuzzOrder: [],
       duration: Math.max(1, Math.min(300, Number(duration) || 5)),
+      obstacleSolved: false,
       buzzerAlwaysOpen: true, buzzerWindowId: null,
       playerJoinLocked: false,
       teams: Array.isArray(teams) ? teams.slice(0, 12).map(t => clean(t, 20)).filter(Boolean) : ['Đội 1', 'Đội 2'],
@@ -627,6 +642,7 @@ io.on('connection', socket => {
       bonusAudio(room, false); emitRoom(room); return ack({ ok: true });
     }
     if (room.roundMode === 'obstacle') {
+      if (room.obstacleSolved) return ack({ ok: false, error: 'Đã có thí sinh trả lời đúng chướng ngại vật.' });
       if (!buzzerOpen) return ack({ ok: false, error: 'Chuông Vượt chướng ngại vật chưa mở.' });
       if (player.obstacleBuzzUsed) return ack({ ok: false, error: 'Bạn đã bấm chuông Vượt chướng ngại vật rồi.' });
       player.obstacleBuzzed = true;
@@ -937,6 +953,7 @@ io.on('connection', socket => {
       resetSpeedQuestion(room, speedPrompt, speedSlotData?.media);
     }
     room.roundMode = round;
+    room.obstacleSolved = false;
     room.buzzerWindowId = crypto.randomUUID();
     room.answersGraded = false;
     room.buzzes = [];
@@ -949,6 +966,7 @@ io.on('connection', socket => {
       player.obstacleBuzzed = false;
       player.obstacleBuzzUsed = false;
       player.obstacleBuzzJudged = false;
+      player.obstacleRetryId = null;
     }
     if (round === 'intro') io.to(`${room.code}:projector`).emit('projector:video:stop');
     if (round !== 'intro') io.to(`${room.code}:projector`).emit('projector:intro:hide');
@@ -960,7 +978,10 @@ io.on('connection', socket => {
     } else emitRoom(room);
     if (round === 'bonus') io.to(`${room.code}:projector`).emit('projector:bonus:presentation', { show: false });
     emitActiveRoundMedia(room);
-    if (round === 'obstacle') emitProjectorObstacleAnswers(room);
+    if (round === 'obstacle') {
+      emitProjectorObstacleAnswers(room);
+      emitMcObstacleAnswers(room);
+    }
     ack({ ok: true });
   });
   socket.on('host:bonus:select', (_payload, ack = () => {}) => {
@@ -1112,6 +1133,7 @@ io.on('connection', socket => {
     room.obstacleStarted = true;
     room.obstaclePictureOpen = false;
     emitRoom(room);
+    emitMcObstacleAnswers(room);
     ack({ ok: true });
   });
   socket.on('host:obstacle:reveal', ({ tile, open, all } = {}, ack = () => {}) => {
@@ -1135,6 +1157,7 @@ io.on('connection', socket => {
   socket.on('host:obstacle:bonus', ({ playerId } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    if (room.obstacleSolved) return ack({ ok: false, error: 'Đã có thí sinh trả lời đúng chướng ngại vật.' });
     const player = room.players.get(playerId);
     if (room.roundMode !== 'obstacle' || !player?.obstacleBuzzed || player.obstacleBuzzJudged) return ack({ ok: false, error: 'Không tìm thấy lượt chuông Vượt chướng ngại vật cần chấm.' });
     ack({ ok: true, points: obstacleBonus(room) });
@@ -1142,24 +1165,43 @@ io.on('connection', socket => {
   socket.on('host:obstacle:judge', ({ playerId, correct, expectedPoints } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    if (room.obstacleSolved) return ack({ ok: false, error: 'Đã có thí sinh trả lời đúng chướng ngại vật.' });
     const player = room.players.get(playerId);
     if (room.roundMode !== 'obstacle' || typeof correct !== 'boolean' || !player?.obstacleBuzzed || player.obstacleBuzzJudged) return ack({ ok: false, error: 'Không tìm thấy lượt chuông Vượt chướng ngại vật cần chấm.' });
     const points = correct ? obstacleBonus(room) : 0;
     if (correct && expectedPoints !== points) return ack({ ok: false, error: 'Điểm thưởng đã thay đổi. Hãy xác nhận lại số điểm.' });
     player.obstacleBuzzJudged = true;
     if (correct) {
+      room.obstacleSolved = true;
       player.score = Math.max(-9999, Math.min(9999, player.score + points));
       openAllObstacle(room);
       room.obstacleBuzzOrder = [];
     } else {
       player.obstacleBuzzed = false;
       player.buzzedAt = null;
+      player.obstacleRetryId = crypto.randomUUID();
       room.buzzes = room.buzzes.filter(buzz => buzz.playerId !== player.id);
       room.obstacleBuzzOrder = room.obstacleBuzzOrder.filter(buzz => buzz.playerId !== player.id);
     }
     emitRoom(room);
     io.to(room.code).emit('projector:audio', { type: correct ? 'correctCNV' : 'wrongHN' });
     ack({ ok: true, points });
+  });
+  socket.on('host:obstacle:continue', ({ playerId, retryId } = {}, ack = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    if (room.roundMode !== 'obstacle' || !activeBuzzerWindowId(room)) {
+      return ack({ ok: false, error: 'Chuông Vượt chướng ngại vật đang khóa.' });
+    }
+    const player = room.players.get(playerId);
+    if (!player?.obstacleRetryId || player.obstacleRetryId !== retryId) {
+      return ack({ ok: false, error: 'Thí sinh không có lượt chấm sai đang chờ cho thi tiếp.' });
+    }
+    player.obstacleBuzzUsed = false;
+    player.obstacleBuzzJudged = false;
+    player.obstacleRetryId = null;
+    emitRoom(room);
+    ack({ ok: true });
   });
   socket.on('host:speed:start', ({ id, seconds } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
@@ -1626,6 +1668,7 @@ io.on('connection', socket => {
       media: room.obstacleCourse.media ? { name: room.obstacleCourse.media.name, type: room.obstacleCourse.media.type, size: room.obstacleCourse.media.size } : null
     };
     if (room.roundMode === 'obstacle') emitProjectorObstacleAnswers(room);
+    emitMcObstacleAnswers(room);
     ack({ ok: true, obstacleCourse });
   });
   socket.on('host:database:speed-question:update', ({ slot, prompt, answer } = {}, ack = () => {}) => {
@@ -1677,6 +1720,7 @@ io.on('connection', socket => {
     room.finishRounds = Array.from({length:4},()=>Array.from({length:7},()=>({question:'',answer:''})));
     emitHostSpeedQuestions(room);
     emitProjectorObstacleAnswers(room);
+    emitMcObstacleAnswers(room);
     emitDatabaseQuestionsUpdate(room);
     ack({ ok: true, questions: room.questions, deleted });
   });
@@ -1727,7 +1771,11 @@ io.on('connection', socket => {
     });
     if (normalizedSpeedQuestions) emitHostSpeedQuestions(room);
     if (normalizedObstacleCourse) room.obstacleCourse = { ...normalizedObstacleCourse, media: room.obstacleCourse.media || null };
-    if (normalizedObstacleCourse && room.roundMode === 'obstacle') { emitActiveRoundMedia(room); emitProjectorObstacleAnswers(room); }
+    if (normalizedObstacleCourse && room.roundMode === 'obstacle') {
+      emitActiveRoundMedia(room);
+      emitProjectorObstacleAnswers(room);
+      emitMcObstacleAnswers(room);
+    }
     if (finishSheetIncluded) room.finishRounds = normalizedFinishRounds;
     emitDatabaseQuestionsUpdate(room);
     ack({
