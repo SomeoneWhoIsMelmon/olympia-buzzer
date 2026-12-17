@@ -23,7 +23,7 @@
   </form>
 </section>
 <section id="hostView" class="hidden host-page">
-  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
+  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><button class="secondary hidden" id="openHostMcName" type="button" popovertarget="hostMcNamePopover">Tên MC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
   <div id="hostLayoutOptions" class="host-layout-options" popover role="group" aria-label="Hiện hoặc ẩn các vùng trên màn host">
     <label><input type="checkbox" aria-controls="hostQuestionInput" checked> Câu hỏi</label>
     <label><input type="checkbox" aria-controls="hostAnswerNote" checked> Đáp án</label>
@@ -35,18 +35,31 @@
     <label><input type="checkbox" aria-controls="hostClockPanel" checked> Thời gian trả lời</label>
     <button id="showAllHostPanels" class="secondary" type="button">Hiện tất cả</button>
   </div>
+  <div id="hostMcNamePopover" class="host-mc-name-popover" popover></div>
   <div class="host-layout">
     <div class="host-question-row">
       <textarea id="hostQuestionInput" data-host-panel class="question-display host-question" rows="2" maxlength="1000" placeholder="NHẬP CÂU HỎI"></textarea>
       <textarea id="hostAnswerNote" data-host-panel class="host-answer-note" rows="2" maxlength="5000" placeholder="ĐÁP ÁN" aria-label="Đáp án, chỉ hiển thị trên máy Host"></textarea>
     </div>
     <div class="panel host-future-panel" id="hostRoundPanel" data-host-panel>
-      <div class="intro-cue-grid hidden" role="group" aria-label="Các nút Intro">
-        <button type="button" data-intro-media-play="4">Intro</button><button type="button" data-intro-media-play="7">Chờ</button><button type="button" data-projector-sound="introMC">MC</button><button type="button" data-projector-sound="introContestants">GTThiSinh</button>
-        <button type="button" data-intro-media-play="0">IntroKD</button><div class="intro-advisor-buttons" role="group" aria-label="Cố vấn"><button type="button" data-projector-sound="introCV1">CV1</button><button type="button" data-projector-sound="introCV2">CV2</button><button type="button" data-projector-sound="introCV3">CV3</button><button type="button" data-projector-sound="introCV4">CV4</button></div><button type="button" data-intro-media-play="8">CustomVid1</button>
-        <button type="button" data-intro-media-play="1">IntroVCNV</button><button type="button" data-intro-media-play="9">CustomVid2</button><button type="button" data-intro-media-play="10">CustomVid3</button><button type="button" data-intro-media-play="11">CustomVid4</button>
-        <button type="button" data-intro-media-play="2">IntroTT</button><button type="button" data-projector-sound="introAward">TraoThuong</button><button type="button" data-projector-sound="introDLDN">DLDN</button><button type="button" data-projector-sound="introEndShow">EndShow</button>
-        <button type="button" data-intro-media-play="3">IntroVD</button><div class="intro-number-buttons" role="group" aria-label="Các nút tùy chỉnh"><button type="button" data-projector-sound="correctHN">#1</button><button type="button" data-projector-sound="introRank2">#2</button><button type="button" data-projector-sound="introRank3">#3</button><button type="button" data-projector-sound="introRank4">#4</button></div><button type="button" data-projector-sound="introLmao">lmao</button>
+      <div id="hostIntroLayout" class="host-intro-layout hidden">
+        <div class="intro-cue-grid" role="group" aria-label="Các nút Intro">
+          <button type="button" data-intro-media-play="4">Intro</button><button type="button" data-intro-media-play="7">Chờ</button><button type="button" data-projector-sound="introMC">MC</button><button type="button" data-projector-sound="introContestants">GTThiSinh</button>
+          <button type="button" data-intro-media-play="0">IntroKD</button><div class="intro-advisor-buttons" role="group" aria-label="Cố vấn"><button type="button" data-projector-sound="introCV1">CV1</button><button type="button" data-projector-sound="introCV2">CV2</button><button type="button" data-projector-sound="introCV3">CV3</button><button type="button" data-projector-sound="introCV4">CV4</button></div><button type="button" data-intro-media-play="8">CustomVid1</button>
+          <button type="button" data-intro-media-play="1">IntroVCNV</button><button type="button" data-intro-media-play="9">CustomVid2</button><button type="button" data-intro-media-play="10">CustomVid3</button><button type="button" data-intro-media-play="11">CustomVid4</button>
+          <button type="button" data-intro-media-play="2">IntroTT</button><button type="button" data-projector-sound="introAward">TraoThuong</button><button type="button" data-projector-sound="introDLDN">DLDN</button><button type="button" data-projector-sound="introEndShow">EndShow</button>
+          <button type="button" data-intro-media-play="3">IntroVD</button><div class="intro-number-buttons" role="group" aria-label="Các nút tùy chỉnh"><button type="button" data-projector-sound="correctHN">#1</button><button type="button" data-projector-sound="introRank2">#2</button><button type="button" data-projector-sound="introRank3">#3</button><button type="button" data-projector-sound="introRank4">#4</button></div><button type="button" data-projector-sound="introLmao">lmao</button>
+        </div>
+        <div id="introMcNameSlot">
+          <div id="hostIntroEditors" class="host-intro-editors">
+            <form id="hostMcNameForm" class="host-mc-name-form">
+              <label for="hostMcName">Tên MC</label>
+              <input id="hostMcName" type="text" maxlength="24" autocomplete="off" required>
+              <button class="secondary" type="submit" id="saveHostMcName">Lưu</button>
+            </form>
+            <button class="secondary" type="button" id="openHostCredits">Sửa Credits</button>
+          </div>
+        </div>
       </div>
       <div class="host-speed-layout hidden">
         <div class="host-speed-answer-buttons" role="group" aria-label="Mở đáp án Tăng tốc">
@@ -323,6 +336,24 @@
 <section id="projectorView" class="hidden projector-page">
   <button id="projectorFullscreen" class="projector-fullscreen" type="button" aria-label="Bật âm thanh và toàn màn hình">BẬT ÂM THANH / TOÀN MÀN HÌNH</button>
   <div id="projectorIntroMedia" class="projector-intro-media hidden" aria-hidden="true"></div>
+  <div id="projectorMcName" class="projector-mc-name hidden">
+    <div class="projector-mc-name-artwork">
+      <img id="projectorMcNameImage" alt="">
+      <div class="projector-mc-name-slot"><span id="projectorMcNameText" class="projector-mc-name-text"></span></div>
+    </div>
+  </div>
+  <section id="projectorCredits" class="projector-credits hidden" aria-labelledby="projectorCreditsTitle">
+    <div class="projector-credits-viewport">
+      <div class="projector-credits-roll">
+        <h2 id="projectorCreditsTitle"></h2>
+        <dl id="projectorCreditsList" class="projector-credits-list"></dl>
+        <div class="projector-credits-signoff">
+          <p id="projectorCreditsDate" class="projector-credits-date"></p>
+          <p id="projectorCreditsCopyright" class="projector-credits-copyright"></p>
+        </div>
+      </div>
+    </div>
+  </section>
   <div id="projectorObstacleView" class="projector-obstacle-view hidden" aria-label="Bảng Vượt chướng ngại vật">
     <div id="projectorObstacleBuzzes" class="projector-obstacle-buzzes hidden" aria-label="Thứ tự thí sinh bấm chuông"></div>
     <div id="projectorObstaclePicture" class="projector-obstacle-picture hidden" aria-hidden="true"></div>
@@ -434,6 +465,31 @@
     </div>
   </div>
 </section>
+<dialog id="hostCreditsDialog" aria-labelledby="hostCreditsTitle">
+  <form id="hostCreditsForm">
+    <h2 id="hostCreditsTitle">Sửa Credits</h2>
+    <fieldset id="hostCreditsFields">
+      <label>Tiêu đề<input name="title" type="text" maxlength="60" autofocus required></label>
+      <p id="hostCreditsHint">Để trống chức danh để bỏ qua mục đó. Nhấn Enter để xuống dòng trong ô Nội dung.</p>
+      <div id="hostCreditsEntries" role="group" aria-label="Các chức danh" aria-describedby="hostCreditsHint"></div>
+      <label>Thông tin sản xuất<input name="production" type="text" maxlength="48" required></label>
+      <label>Bản quyền<textarea name="copyright" rows="2" maxlength="120" required></textarea></label>
+      <div class="host-credits-footer">
+        <p id="hostCreditsError" role="alert" hidden></p>
+        <div class="host-credits-actions">
+          <button type="button" id="cancelHostCredits" class="secondary">Hủy</button>
+          <button type="submit" class="primary">Lưu Credits</button>
+        </div>
+      </div>
+    </fieldset>
+  </form>
+</dialog>
+<template id="hostCreditsEntryTemplate">
+  <div class="host-credits-entry">
+    <label>Chức danh<input name="creditRole" type="text" maxlength="64"></label>
+    <label>Nội dung<textarea name="creditName" rows="3" maxlength="600"></textarea></label>
+  </div>
+</template>
 <dialog id="bonusPlayersDialog" class="panel" aria-labelledby="bonusPlayersTitle">
   <form id="bonusPlayersForm">
     <h2 id="bonusPlayersTitle">Chọn thí sinh thi Câu hỏi phụ</h2>

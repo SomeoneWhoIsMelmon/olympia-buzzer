@@ -1,0 +1,133 @@
+<div class="viz-dotted-background" id="olympia-video-preview">
+  <section class="olympia-screen" aria-label="Minh họa màn hình thí sinh phần Tăng tốc">
+    <header class="olympia-header">
+      <span class="olympia-clock" aria-label="Đồng hồ 20 giây">
+        <span aria-hidden="true">⏱</span> 00:20
+      </span>
+      <h2>Tăng tốc</h2>
+    </header>
+    <section class="olympia-video" aria-label="Vùng phát video">
+      <span class="olympia-video-label">Vùng phát video</span>
+      <button type="button" class="olympia-prepare">Chuẩn bị video</button>
+      <span class="olympia-ready" role="status"></span>
+    </section>
+    <div class="olympia-answers">
+      <label for="olympia-preview-answer">Trả lời của học sinh</label>
+      <input id="olympia-preview-answer" type="text" disabled>
+      <div class="olympia-last">
+        <span>TRẢ LỜI ĐÃ GỬI</span>
+      </div>
+    </div>
+  </section>
+</div>
+<style>
+  #olympia-video-preview {
+    padding: clamp(10px, 3vw, 24px);
+  }
+  #olympia-video-preview .olympia-screen {
+    --olympia-pink: #c60065;
+    --olympia-border: #8f8f8f;
+    box-sizing: border-box;
+    max-width: 630px;
+    margin: 0 auto;
+    padding: clamp(12px, 2.5vw, 22px);
+    border: 1px solid #dedede;
+    border-radius: 9px;
+    background: #fff;
+    color: #171717;
+    font: 14px/1.35 Arial, sans-serif;
+  }
+  #olympia-video-preview .olympia-header {
+    display: grid;
+    grid-template-columns: 1fr 3fr;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    margin-bottom: 10px;
+  }
+  #olympia-video-preview .olympia-header h2 {
+    margin: 0;
+    color: var(--olympia-pink);
+    font: italic 800 clamp(18px, 4vw, 30px)/1.15 Arial, sans-serif;
+    text-transform: uppercase;
+  }
+  #olympia-video-preview .olympia-clock {
+    color: #e00000;
+    font-size: clamp(15px, 3vw, 24px);
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  #olympia-video-preview .olympia-video {
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-height: clamp(186px, 37vw, 264px);
+    padding: 28px 12px;
+    border: 1px solid var(--olympia-border);
+    background: #000;
+    color: #fff;
+    text-align: center;
+  }
+  #olympia-video-preview .olympia-video-label {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    color: #c6c6c6;
+    font-size: 12px;
+  }
+  #olympia-video-preview .olympia-prepare,
+  #olympia-video-preview .olympia-ready {
+    grid-area: 1 / 1;
+  }
+  #olympia-video-preview .olympia-prepare {
+    min-height: 44px;
+    padding: 8px 16px;
+    border: 0;
+    border-radius: 5px;
+    background: var(--olympia-pink);
+    color: #fff;
+    font: 700 16px/1.25 Arial, sans-serif;
+  }
+  #olympia-video-preview .olympia-ready {
+    pointer-events: none;
+    font-weight: 700;
+  }
+  #olympia-video-preview .olympia-answers {
+    display: grid;
+    width: 80%;
+    margin: 10px auto 0;
+    gap: 5px;
+  }
+  #olympia-video-preview .olympia-answers label,
+  #olympia-video-preview .olympia-last {
+    font-weight: 700;
+  }
+  #olympia-video-preview .olympia-answers input {
+    box-sizing: border-box;
+    width: 100%;
+    height: 40px;
+    border: 1px solid var(--olympia-border);
+    border-radius: 0;
+    background: #e4e4e4;
+    font-size: 16px;
+    opacity: 1;
+  }
+  #olympia-video-preview .olympia-last {
+    margin-top: 4px;
+    color: #353535;
+    font-size: 12px;
+  }
+</style>
+<script>
+  (() => {
+    const preview = document.getElementById('olympia-video-preview');
+    const prepare = preview.querySelector('.olympia-prepare');
+    const status = preview.querySelector('.olympia-ready');
+
+    prepare.addEventListener('click', () => {
+      prepare.hidden = true;
+      status.textContent = 'Sẵn sàng · Chờ Host bắt đầu';
+    });
+  })();
+</script>

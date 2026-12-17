@@ -10,6 +10,27 @@ const server = http.createServer(app);
 const io = new Server(server, { maxHttpBufferSize: 31 * 1024 * 1024 });
 const PORT = process.env.PORT || 3000;
 const rooms = new Map(); // Starter version: in-memory; rooms reset when server restarts.
+const defaultIntroCredits = {
+  title: 'BAN TỔ CHỨC CUỘC THI XIN CHÂN THÀNH CẢM ƠN:',
+  entries: [
+    { role: 'CHỈ ĐẠO, TỔ CHỨC SẢN XUẤT:', name: "Đinh Nguyễn Tùng Lâm\nNguyễn Hoàng Hải\nHoang Van Thu's Olympia Club" },
+    { role: 'CỐ VẤN CHƯƠNG TRÌNH:', name: 'Đinh Nguyễn Tùng Lâm\nNguyễn Hoàng Hải' },
+    { role: 'PHỤ TRÁCH CÂU HỎI:', name: 'Vũ Nguyễn Đức Lân\nNguyễn Đình Vinh\nĐào Quang Hiếu\nNguyễn Minh Dũng\nNguyễn Quỳnh Anh\nPhan Trí Tuấn Kiệt' },
+    { role: 'KỸ THUẬT:', name: 'Đinh Nguyễn Tùng Lâm' },
+    { role: 'TRUYỀN THÔNG:', name: "Hoang Van Thu's Olympia Club" },
+    { role: 'ĐỊA ĐIỂM THI ĐẤU:', name: 'Trà chanh Bụi phố - 100 Mạc Đĩnh Chi' },
+    { role: 'ÂM THANH:', name: 'Nhạc sĩ Lưu Hà An\nNhạc sĩ Hoàng Vân' },
+    { role: 'XIN CHÂN THÀNH CẢM ƠN:', name: 'BAN GIÁM HIỆU\nTrường THPT chuyên Hoàng Văn Thụ' },
+    { role: 'CẢM ƠN CÁC NHÀ TÀI TRỢ:', name: '- Insert nhà tài trợ 1\n- Insert nhà tài trợ 2\n- Insert nhà tài trợ 3' },
+  ],
+  production: 'Sản xuất tháng 12/2026',
+  copyright: 'BẢN QUYỀN CHƯƠNG TRÌNH THUỘC VỀ ĐÀI TRUYỀN HÌNH VIỆT NAM',
+};
+const introCreditSlots = 10;
+function editableIntroCredits(credits = defaultIntroCredits) {
+  const entries = Array.from({ length: introCreditSlots }, (_, index) => credits.entries[index] ?? { role: '', name: '' });
+  return { ...credits, entries };
+}
 const introMediaDefaults = ['IntroKD', 'IntroVCNV', 'IntroTT', 'IntroVD', 'Intro'].map(name => {
   const filePath = path.join(__dirname, 'public', 'DoHoa', `${name}.mp4`);
   if (!fs.existsSync(filePath)) return null;
@@ -479,7 +500,7 @@ io.on('connection', socket => {
     room.password = String(crypto.randomInt(100000, 1000000));
     rooms.set(roomCode, room); socket.join(roomCode);
     socket.data.roomCode = roomCode; socket.data.role = 'host';
-    ack({ ok: true, code: roomCode, password: room.password, resumeToken: room.hostResumeToken, state: publicRoom(room) });
+    ack({ ok: true, code: roomCode, password: room.password, resumeToken: room.hostResumeToken, state: publicRoom(room), introMcName: room.hostName, introCredits: editableIntroCredits() });
   });
 
   socket.on('host:rejoin', ({ code: rawCode, resumeToken } = {}, ack = () => {}) => {
@@ -496,7 +517,7 @@ io.on('connection', socket => {
       previousHost.emit('host:replaced');
     }
     room.hostId = socket.id; socket.join(room.code); socket.data.roomCode = room.code; socket.data.role = 'host';
-    ack({ ok: true, password: room.password, state: publicRoom(room), answers: room.answers, activeSpeedQuestionSlot: room.activeSpeedQuestionSlot, mcAnswer: room.mcAnswer });
+    ack({ ok: true, password: room.password, state: publicRoom(room), answers: room.answers, activeSpeedQuestionSlot: room.activeSpeedQuestionSlot, mcAnswer: room.mcAnswer, introMcName: room.introMcName ?? room.hostName, introCredits: editableIntroCredits(room.introCredits) });
     emitActiveRoundMedia(room, socket.id);
   });
   socket.on('host:database:token', (_payload, ack = () => {}) => {
@@ -1344,7 +1365,33 @@ io.on('connection', socket => {
     io.to(room.code).emit('projector:audio', { type: result === 'correct' ? 'correctKD' : result });
     ack({ ok: true, pointsDeducted });
   });
-  socket.on('host:opening:audio', ({ type } = {}, ack = () => {}) => {
+  socket.on('host:intro:mc-name:set', ({ name } = {}, ack = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    const introMcName = typeof name === 'string' && name.trim().length <= 24 ? clean(name, 24).trim() : '';
+    if (!introMcName) return ack({ ok: false, error: 'Tên MC phải có từ 1 đến 24 ký tự.' });
+    room.introMcName = introMcName;
+    ack({ ok: true, introMcName });
+  });
+  socket.on('host:intro:credits:set', ({ credits } = {}, ack = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    const { title, entries, production, copyright } = credits || {};
+    const valid = (value, max, min = 1) => typeof value === 'string' && value.trim().length >= min && value.trim().length <= max;
+    if (!valid(title, 60) || !valid(production, 48) || !valid(copyright, 120) ||
+        !Array.isArray(entries) || entries.length > introCreditSlots ||
+        entries.some(entry => !valid(entry?.role, 64, 0) || !valid(entry?.name, 600, 0))) {
+      return ack({ ok: false, error: 'Hãy điền tiêu đề, thông tin sản xuất và bản quyền trong giới hạn của từng ô.' });
+    }
+    room.introCredits = {
+      title: title.trim(),
+      entries: entries.map(entry => ({ role: entry.role.trim(), name: entry.name.trim() })),
+      production: production.trim(),
+      copyright: copyright.trim(),
+    };
+    ack({ ok: true, introCredits: editableIntroCredits(room.introCredits) });
+  });
+  socket.on('host:opening:audio', ({ type, clickedAt } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
     if (!['start', 'end', 'opening', 'blank', 'vcnv15', 'tt20', 'tt30', 'tt40', 'speedQuestionOpen', 'showAnswerVCNV', 'showAnswerTT', 'correctHN', 'wrongHN', 'pickHNCombined', 'openHN', 'openAll', 'openPiece', 'roundStartKD', 'roundStartVCNV', 'roundStartTT', 'roundStartVD', 'win', 'cang1', 'cang2', 'cang3', 'correctDP', 'wrongDP', 'introMC', 'introContestants', 'introCV1', 'introCV2', 'introCV3', 'introCV4', 'introAward', 'introDLDN', 'introEndShow', 'introRank2', 'introRank3', 'introRank4', 'introLmao', 'stopAllSFX'].includes(type)) return ack({ ok: false, error: 'Lệnh âm thanh không hợp lệ.' });
@@ -1380,6 +1427,22 @@ io.on('connection', socket => {
       emitRoom(room);
     }
     io.to(room.code).emit('projector:audio', { type });
+    const showCredits = type === 'introDLDN' || type === 'introEndShow';
+    if (room.roundMode === 'intro' && (type === 'introMC' || showCredits)) {
+      const serverTime = Date.now();
+      const delay = showCredits ? 3000 : 7000;
+      const cueTime = Number.isFinite(clickedAt) && serverTime - clickedAt <= delay
+        ? Math.min(clickedAt, serverTime)
+        : serverTime;
+      const showAt = cueTime + delay;
+      if (showCredits) {
+        const credits = room.introCredits ?? defaultIntroCredits;
+        const entries = credits.entries.filter(entry => entry.role);
+        io.to(`${room.code}:projector`).emit('projector:intro:credits', { showAt, serverTime, credits: { ...credits, entries } });
+      } else {
+        io.to(`${room.code}:projector`).emit('projector:intro:mc-name', { hostName: room.introMcName ?? room.hostName, showAt, serverTime });
+      }
+    }
     ack({ ok: true });
   });
   socket.on('host:projector:volume', ({ volume } = {}, ack = () => {}) => {
