@@ -23,7 +23,7 @@
   </form>
 </section>
 <section id="hostView" class="hidden host-page">
-  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><button class="secondary hidden" id="openHostMcName" type="button" popovertarget="hostMcNamePopover">Tên MC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
+  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
   <div id="hostLayoutOptions" class="host-layout-options" popover role="group" aria-label="Hiện hoặc ẩn các vùng trên màn host">
     <label><input type="checkbox" aria-controls="hostQuestionInput" checked> Câu hỏi</label>
     <label><input type="checkbox" aria-controls="hostAnswerNote" checked> Đáp án</label>
@@ -35,7 +35,6 @@
     <label><input type="checkbox" aria-controls="hostClockPanel" checked> Thời gian trả lời</label>
     <button id="showAllHostPanels" class="secondary" type="button">Hiện tất cả</button>
   </div>
-  <div id="hostMcNamePopover" class="host-mc-name-popover" popover></div>
   <div class="host-layout">
     <div class="host-question-row">
       <textarea id="hostQuestionInput" data-host-panel class="question-display host-question" rows="2" maxlength="1000" placeholder="NHẬP CÂU HỎI"></textarea>
@@ -51,7 +50,7 @@
           <button type="button" data-intro-media-play="3">IntroVD</button><div class="intro-number-buttons" role="group" aria-label="Các nút tùy chỉnh"><button type="button" data-projector-sound="correctHN">#1</button><button type="button" data-projector-sound="introRank2">#2</button><button type="button" data-projector-sound="introRank3">#3</button><button type="button" data-projector-sound="introRank4">#4</button></div><button type="button" data-projector-sound="introLmao">lmao</button>
         </div>
         <div id="introMcNameSlot">
-          <div id="hostIntroEditors" class="host-intro-editors">
+          <div class="host-intro-editors">
             <form id="hostMcNameForm" class="host-mc-name-form">
               <label for="hostMcName">Tên MC</label>
               <input id="hostMcName" type="text" maxlength="24" autocomplete="off" required>
@@ -209,11 +208,16 @@
           </div>
           <div class="winner" id="hostWinner">Chưa có người bấm chuông</div>
           <div class="host-round-settings">
-            <label class="buzzer-duration">Thời gian mở chuông (giây)<input id="duration" type="number" min="1" max="300" value="5"></label>
-            <label class="toggleline"><input id="alwaysOpen" type="checkbox" checked> Bấm không khóa chuông người khác</label>
-            <input id="hostMcMessage" type="text" maxlength="500" placeholder="Trao đổi tới MC" aria-label="Trao đổi tới MC">
+            <div class="host-buzzer-inputs">
+              <label class="buzzer-duration">Thời gian mở chuông (giây)<input id="duration" type="number" min="1" max="300" value="5"></label>
+              <input id="hostMcMessage" type="text" maxlength="500" placeholder="Trao đổi tới MC" aria-label="Trao đổi tới MC">
+            </div>
+            <div class="host-buzzer-options">
+              <label class="toggleline"><input id="alwaysOpen" type="checkbox" checked> Bấm không khóa chuông người khác</label>
+              <label class="toggleline" title="Áp dụng từ lần mở chuông tiếp theo"><input id="reactionBuzzerEnabled" type="checkbox" checked> Tính chuông theo phản xạ</label>
+            </div>
+            <div class="controls"><button class="primary" id="startRound">MỞ CHUÔNG</button><button class="secondary" id="startRoundDelayed">MỞ SAU 5S</button><button class="secondary" id="lockRound">KHÓA</button><button class="secondary" id="resetRound">RESET</button></div>
           </div>
-          <div class="controls"><button class="primary" id="startRound">MỞ CHUÔNG</button><button class="secondary" id="startRoundDelayed">MỞ CHUÔNG SAU 5S</button><button class="secondary" id="lockRound">KHÓA</button><button class="secondary" id="resetRound">RESET</button></div>
         </div>
         <div class="independent-clock host-clock" id="hostClockPanel" data-host-panel><div class="independent-title"><div><h2>THỜI GIAN TRẢ LỜI</h2><p class="muted">Đồng hồ riêng cho ô trả lời của thí sinh.</p></div><strong id="hostIndependentDisplay">01:00</strong></div><div class="independent-controls"><label><input id="independentDuration" type="number" min="1" max="3600" value="60" aria-label="Thời gian trả lời bằng giây"></label><div class="independent-presets" aria-label="Thời lượng nhanh"><button class="secondary" type="button" data-independent-seconds="15">15s VCNV</button><button class="secondary" type="button" data-independent-seconds="20" aria-describedby="speedReadinessSummary">20s TT</button><button class="secondary" type="button" data-independent-seconds="30" aria-describedby="speedReadinessSummary">30s TT</button><button class="secondary" type="button" data-independent-seconds="40" aria-describedby="speedReadinessSummary">40s TT</button></div><button class="primary" id="independentStart">BẮT ĐẦU</button><button class="secondary" id="independentPause">TẠM DỪNG</button><button class="secondary" id="independentReset">ĐẶT LẠI</button><button class="secondary answer-reveal-trigger" id="revealLatestAnswers" type="button">HIỆN ĐÁP ÁN</button><select id="speedQuestionSelect" aria-label="Chọn câu tăng tốc"><option value="">Chọn câu tăng tốc</option></select><button class="secondary" id="openSpeedQuestion" type="button">MỞ CÂU HỎI</button></div>
           <div id="speedReadiness" class="speed-readiness hidden">
@@ -235,7 +239,7 @@
       </div>
       <div class="host-layout-column">
         <div class="panel host-answers-panel" id="hostAnswersPanel" data-host-panel><div class="answerhead"><div><h2>Câu trả lời mới nhất của mỗi thí sinh</h2><p class="muted">Thời gian tính từ lúc Host mở lượt.</p></div><div class="host-answer-actions"><span id="answerCount" class="muted">0 câu trả lời</span><button id="gradeAnswers" class="secondary" type="button" disabled>Chấm đáp án</button></div></div><div id="hostAnswers" class="answers"><p class="muted">Chưa có câu trả lời.</p></div></div>
-        <div class="panel host-buzzes-panel" id="hostBuzzesPanel" data-host-panel><div class="answerhead"><div><h2>Lịch sử bấm chuông</h2><p class="muted">Thứ tự theo thời điểm máy chủ nhận tín hiệu.</p></div><span id="buzzCount" class="muted">0 lượt</span></div><div id="hostBuzzes" class="answers"><p class="muted">Chưa có thí sinh bấm chuông.</p></div></div>
+        <div class="panel host-buzzes-panel" id="hostBuzzesPanel" data-host-panel><div class="answerhead"><div><h2>Lịch sử bấm chuông</h2><p id="hostBuzzHistoryDescription" class="muted">Thứ tự theo thời điểm máy chủ nhận tín hiệu.</p></div><span id="buzzCount" class="muted">0 lượt</span></div><div id="hostBuzzes" class="answers"><p class="muted">Chưa có thí sinh bấm chuông.</p></div></div>
       </div>
     </div>
   </div>
