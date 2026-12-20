@@ -1018,15 +1018,32 @@ $('openingEndSound').onclick=async()=>{
  openingStreakPlayerId='';
  openingCorrectStreak=0;
 };
+let openingLaunchPending=false;
+function syncOpeningLaunchButtons(state=latest){
+ const hasRound=state?.roundMode==='opening'&&Boolean(state.spotlightRound)&&$('spotlightRound').value===state.spotlightRound;
+ $('openingStartSound').disabled=!hasRound;
+ $('openingEndSound').disabled=!hasRound;
+ const disabled=openingLaunchPending||!hasRound||!state?.openingLaunchAvailable;
+ $('startOpeningQuestions').disabled=disabled;
+ $('startOpeningO27').disabled=disabled;
+}
 async function startOpeningRound(mode){
+ if(openingLaunchPending||latest?.roundMode!=='opening'||!latest?.openingLaunchAvailable)return;
  activeSpeedQuestionSlot=null;
  const round=$('spotlightRound').value;
  if(!round)return toast('Hãy chọn lượt thi Khởi động trước.');
- const result=await emitAck('host:opening:start',{round,mode,duration:$('duration').value});
- if(!result.ok)return toast(result.error);
- setHostAnswerNote(result.answer||'');
- setOpeningNavigationEnabled(true);
- if(mode==='standard'){const audioResult=await emitAck('host:opening:audio',{type:'opening'});if(!audioResult.ok)toast(audioResult.error);}
+ openingLaunchPending=true;
+ syncOpeningLaunchButtons();
+ try{
+  const result=await emitAck('host:opening:start',{round,mode,duration:$('duration').value});
+  if(!result.ok)return toast(result.error);
+  setHostAnswerNote(result.answer||'');
+  setOpeningNavigationEnabled(true);
+  if(mode==='standard'){const audioResult=await emitAck('host:opening:audio',{type:'opening'});if(!audioResult.ok)toast(audioResult.error);}
+ }finally{
+  openingLaunchPending=false;
+  syncOpeningLaunchButtons();
+ }
 }
 $('startOpeningQuestions').onclick=()=>startOpeningRound('standard');
 $('startOpeningO27').onclick=()=>startOpeningRound('o27');
@@ -1056,6 +1073,7 @@ async function navigateFinishQuestion(direction){
 $('endFinishRound').onclick=async()=>{
  const result=await emitAck('host:finish:end');
  if(!result.ok)return toast(result.error);
+ $('hostQuestionInput').value='';
  clearTimeout(finishSelectionResetTimer);
  finishSelectionResetTimer=setTimeout(resetFinishQuestionSelection,2000);
  setHostAnswerNote('');
@@ -1361,9 +1379,15 @@ function syncPlayerBuzzer(previous=null){
  }
  const pending=Boolean(me?.reactionBuzzPending||reactionBuzzSubmission?.windowId===windowId);
  const hasBuzzed=latest.buzzerAlwaysOpen?Boolean(me?.buzzedAt):latest.winnerId===myId;
+ const pressed=pending||(latest.roundMode==='obstacle'?Boolean(me?.obstacleBuzzed):hasBuzzed);
  buzzButton.disabled=!ready;
  buzzButton.classList.toggle('ready',ready);
- buzzButton.classList.toggle('pressed',pending||(latest.roundMode==='obstacle'?Boolean(me?.obstacleBuzzed):hasBuzzed));
+ buzzButton.classList.toggle('pressed',pressed);
+ if(!latest.olympiaUi&&latest.roundMode==='obstacle'){
+  const status=$('playerStatus');
+  status.textContent=ready?'CHUÔNG ĐANG MỞ':pending?'ĐANG XÉT CHUÔNG':pressed?'ĐÃ BẤM CHUÔNG':latest.status==='waiting'?'ĐANG CHỜ':'ĐÃ KHÓA';
+  status.className='status '+(ready?'live':pressed?'won':'');
+ }
  if(playerConnected()&&windowId&&latest.buzzerOpensAt>now){
   reactionOpenTimer=setTimeout(()=>{syncPlayerBuzzer();updateTimer();},Math.max(1,Math.ceil(latest.buzzerOpensAt-now)));
  }
@@ -1559,6 +1583,7 @@ function render(state){
    syncHostDisplayButtons(state);
   }
   syncOlympiaUi(state);
+  if(role==='player'||role==='mc')$('playerView').dataset.buzzerStatus=state.status;
   if(role==='player'){
    const showWinner=state.roundMode==='opening'||state.roundMode==='finish';
    const winnerName=showWinner
@@ -2145,7 +2170,11 @@ function renderProjector(state,previous){
  $('projectorView').dataset.questionGradient=gradient;
  $('answerRevealDialog').dataset.questionGradient=gradient;
  renderProjectorRoundScores(state);
- syncProjectorFinishStar(state,previous);syncProjectorSummary(state);$('projectorView').classList.toggle('projector-summary-mode',state.roundMode==='summary');const playerRound=state.roundMode==='obstacle'||state.roundMode==='speed';$('projectorView').classList.toggle('projector-round-player-mode',playerRound);$('projectorQuestion').textContent=state.question||'';fitProjectorQuestion();const board=$('projectorScoreboard');board.innerHTML='';const projectorPlayerBoard=$('projectorPlayerScoreboard');projectorPlayerBoard.innerHTML='';const fastestId=state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;const players=scoreboardPlayers(state);if(!players.length){const empty=document.createElement('p');empty.className='projector-empty';empty.textContent='Đang chờ thí sinh';board.append(empty);const playerEmpty=document.createElement('p');playerEmpty.className='muted';playerEmpty.textContent='Đang chờ thí sinh';projectorPlayerBoard.append(playerEmpty);}else{players.forEach(p=>{const row=document.createElement('div');row.className='projector-player';if(p.id===fastestId)row.classList.add('fastest-buzzer');const identity=document.createElement('div');identity.className='projector-player-identity';const name=document.createElement('strong');name.textContent=p.name;identity.append(name);const score=document.createElement('strong');score.className='projector-player-score';score.textContent=p.score;row.append(identity,score);board.append(row);projectorPlayerBoard.append(scoreRow(p,false,p.id===fastestId));});}scaleProjectorScoreboard();renderPlayerQuestion(state);applySpotlightClass(projectorPlayerBoard,players);}
+ syncProjectorFinishStar(state,previous);syncProjectorSummary(state);$('projectorView').classList.toggle('projector-summary-mode',state.roundMode==='summary');const playerRound=state.roundMode==='obstacle'||state.roundMode==='speed';$('projectorView').classList.toggle('projector-round-player-mode',playerRound);
+ // Keep the last projected question during the End animation.
+ const endingRound=(state.roundMode==='opening'&&state.openingSelectionResetPending)||(state.roundMode==='finish'&&state.finishSelectionResetPending);
+ if(state.question||!endingRound)$('projectorQuestion').textContent=state.question||'';
+ fitProjectorQuestion();const board=$('projectorScoreboard');board.innerHTML='';const projectorPlayerBoard=$('projectorPlayerScoreboard');projectorPlayerBoard.innerHTML='';const fastestId=state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;const players=scoreboardPlayers(state);if(!players.length){const empty=document.createElement('p');empty.className='projector-empty';empty.textContent='Đang chờ thí sinh';board.append(empty);const playerEmpty=document.createElement('p');playerEmpty.className='muted';playerEmpty.textContent='Đang chờ thí sinh';projectorPlayerBoard.append(playerEmpty);}else{players.forEach(p=>{const row=document.createElement('div');row.className='projector-player';if(p.id===fastestId)row.classList.add('fastest-buzzer');const identity=document.createElement('div');identity.className='projector-player-identity';const name=document.createElement('strong');name.textContent=p.name;identity.append(name);const score=document.createElement('strong');score.className='projector-player-score';score.textContent=p.score;row.append(identity,score);board.append(row);projectorPlayerBoard.append(scoreRow(p,false,p.id===fastestId));});}scaleProjectorScoreboard();renderPlayerQuestion(state);applySpotlightClass(projectorPlayerBoard,players);}
 function fastestBuzzerId(buzzes=[]){return buzzes[0]?.playerId||null;}
 function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700'}={}){
  if(!text||!container||!container.clientWidth||!container.clientHeight)return;
@@ -2225,7 +2254,7 @@ const projectorHorizontalScoresObserver=new ResizeObserver(()=>{
 });
 projectorHorizontalScoresObserver.observe(projectorHorizontalScores);
 const playerQuestionObserver=new ResizeObserver(()=>fitPlayerQuestion());playerQuestionObserver.observe($('questionDisplay'));window.addEventListener('resize',()=>requestAnimationFrame(fitPlayerQuestion));
-function scoreRow(p,actions,highlight=false){const row=document.createElement('div');row.className='playerrow';if(highlight||(latest?.roundMode==='obstacle'&&p.obstacleBuzzed))row.classList.add('fastest-buzzer');if(actions&&p.focused===false){row.classList.add('unfocused-player');row.title='Thí sinh đang rời khỏi trang này hoặc không focus vào trang.';}const name=document.createElement('div');name.innerHTML=`<div class="playername"><i class="${p.connected?'connected':'connected disconnected'}"></i></div><div class="playerteam"></div>`;name.querySelector('.playername').append(document.createTextNode(p.name));name.querySelector('.playerteam').textContent=p.team;const pts=document.createElement('div');pts.className='points';pts.textContent=p.score;row.append(name,pts);if(actions){const a=document.createElement('div');a.className='scoreactions';const customInput=document.createElement('input');customInput.type='number';customInput.min='-100';customInput.max='1000';customInput.step='1';customInput.placeholder='Điểm';customInput.setAttribute('aria-label',`Số điểm thay đổi cho ${p.name}`);const customButton=document.createElement('button');customButton.textContent='✓';customButton.setAttribute('aria-label',`Áp dụng điểm cho ${p.name}`);customButton.title='Áp dụng số điểm đã nhập';customButton.onclick=()=>{const delta=Number(customInput.value);if(!Number.isInteger(delta)||delta< -100||delta>1000)return toast('Nhập số nguyên từ -100 đến 1000.');changeScore(p.id,delta);};a.append(customInput,customButton);const rm=document.createElement('button');rm.textContent='×';rm.title='Xóa người chơi';rm.onclick=()=>emitAck('host:remove',{playerId:p.id});a.append(rm);row.append(a);}return row;}
+function scoreRow(p,actions,highlight=false){const row=document.createElement('div');row.className='playerrow';if(highlight||(latest?.roundMode==='obstacle'&&p.obstacleBuzzed))row.classList.add('fastest-buzzer');if((actions||(role==='player'&&p.id!==myId))&&p.focused===false){row.classList.add('unfocused-player');row.title='Thí sinh đang rời khỏi trang này hoặc không focus vào trang.';}const name=document.createElement('div');name.innerHTML=`<div class="playername"><i class="${p.connected?'connected':'connected disconnected'}"></i></div><div class="playerteam"></div>`;name.querySelector('.playername').append(document.createTextNode(p.name));name.querySelector('.playerteam').textContent=p.team;const pts=document.createElement('div');pts.className='points';pts.textContent=p.score;row.append(name,pts);if(actions){const a=document.createElement('div');a.className='scoreactions';const customInput=document.createElement('input');customInput.type='number';customInput.min='-100';customInput.max='1000';customInput.step='1';customInput.placeholder='Điểm';customInput.setAttribute('aria-label',`Số điểm thay đổi cho ${p.name}`);const customButton=document.createElement('button');customButton.textContent='✓';customButton.setAttribute('aria-label',`Áp dụng điểm cho ${p.name}`);customButton.title='Áp dụng số điểm đã nhập';customButton.onclick=()=>{const delta=Number(customInput.value);if(!Number.isInteger(delta)||delta< -100||delta>1000)return toast('Nhập số nguyên từ -100 đến 1000.');changeScore(p.id,delta);};a.append(customInput,customButton);const rm=document.createElement('button');rm.textContent='×';rm.title='Xóa người chơi';rm.onclick=()=>emitAck('host:remove',{playerId:p.id});a.append(rm);row.append(a);}return row;}
 async function changeScore(playerId,delta){const r=await emitAck('host:score',{playerId,delta});if(!r.ok){toast(r.error);return false;}return true;}
 async function judgeObstacleBuzzer(playerId,correct){if(!correct){const player=latest?.players?.find(item=>item.id===playerId);if(!window.confirm(`Bạn có muốn chấm sai và dừng phần thi của thí sinh ${player?.name||''} không?`))return;}let expectedPoints;if(correct){const preview=await emitAck('host:obstacle:bonus',{playerId});if(!preview.ok)return toast(preview.error);expectedPoints=preview.points;if(!window.confirm(`Bạn có muốn cộng thêm cho thí sinh này ${expectedPoints} điểm do trả lời đúng CNV không?`))return;}const result=await emitAck('host:obstacle:judge',{playerId,correct,expectedPoints});if(!result.ok){toast(result.error);return;}if(correct){for(let tile=1;tile<=5;tile++)hostObstacleRevealed.add(String(tile));hostObstacleVerdicts=Object.fromEntries([1,2,3,4,5].map(row=>[row,'Đ']));renderHostObstacleBoard();}toast(correct?`Đã cộng ${result.points} điểm CNV.`:'Đã ghi nhận thí sinh trả lời sai.');}
 $('toggleRoomLock').onclick=async()=>{
@@ -2340,6 +2369,7 @@ function renderHostPlayers(players,fastestId,state){
     const button=document.createElement('button');
     button.type='button';
     button.textContent=label;
+    button.dataset.verdict=correct?'Đ':'S';
     button.onclick=async()=>{
      if(obstaclePending)return judgeObstacleBuzzer(player.id,correct);
      const result=await emitAck('host:finish:judge',{correct,buzzerPlayerId:player.id});
@@ -2475,9 +2505,11 @@ function refreshSpotlightControls(state){
  const judgingDisabled=!playerSelect.value||Boolean(state?.openingSelectionResetPending)||Boolean(state?.reactionJudgingUntil&&state?.openingStartArmed&&state?.openingQuestionRound==='Lượt chung');
  $('openingAnswerCorrect').disabled=judgingDisabled;
  $('openingAnswerIncorrect').disabled=judgingDisabled;
+ syncOpeningLaunchButtons(state);
 }
 async function saveSpotlightSelection(){
  if(role!=='host')return;
+ syncOpeningLaunchButtons();
  const result=await emitAck('host:spotlight',{round:$('spotlightRound').value,playerId:$('spotlightPlayer').value});
  if(!result.ok){toast(result.error);refreshSpotlightControls(latest);}
 }
@@ -2664,6 +2696,7 @@ function updateTimer(){
    let playerSeconds=showOpeningTimer?openingSeconds:null;
    if(answerTimer&&['obstacle','speed'].includes(latest.roundMode))playerSeconds=Math.ceil(independentTimeRemaining(answerTimer,now)/1000);
    else if(latest.roundMode==='bonus')playerSeconds=latest.reactionJudgingUntil?Math.ceil(latest.bonusRemainingMs/1000):buzzerSeconds??Math.ceil(latest.bonusRemainingMs/1000);
+   else if(playerSeconds===null&&!latest.olympiaUi)playerSeconds=buzzerSeconds;
    $('playerTimer').textContent=playerSeconds===null?'--':`${playerSeconds}s`;
   }
   if(role==='host'){
@@ -2826,7 +2859,8 @@ socket.on('mc:message',message=>{
  $('mcMessage').textContent=message;
  const panel=$('mcMessagePanel');
  for(const animation of panel.getAnimations())animation.cancel();
- panel.animate([{backgroundColor:'#000040'},{backgroundColor:'#b00000',offset:.25},{backgroundColor:'#000040',offset:.65},{backgroundColor:'#000040'}],{duration:1000,iterations:3});
+ const panelColor=getComputedStyle(panel).backgroundColor;
+ panel.animate([{backgroundColor:panelColor},{backgroundColor:'#b00000',offset:.25},{backgroundColor:panelColor,offset:.65},{backgroundColor:panelColor}],{duration:1000,iterations:3});
  if(audioCtx?.state!=='running')return;
  const start=audioCtx.currentTime;
  for(let repeat=0;repeat<3;repeat++){

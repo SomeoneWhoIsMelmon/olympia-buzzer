@@ -1,29 +1,78 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000040"><title>Olympia Buzzer</title><link rel="stylesheet" href="/style.css"></head>
-<body><main class="shell"><header><div class="brand">OLYMPIA <span>ETDAPLIU</span></div><div class="sub">HỆ THỐNG BẤM CHUÔNG TRỰC TUYẾN</div></header>
-<section id="home" class="panel"><h1>Bắt đầu trận đấu</h1><p class="muted">Tạo phòng với tư cách Host hoặc tham gia bằng mã phòng.</p><div class="homegrid"><button class="primary" id="goHost">TẠO PHÒNG HOST</button><button class="secondary" id="goPlayer">THAM GIA PHÒNG</button></div></section>
-<section id="hostSetup" class="panel hidden"><button class="back" data-back>← Quay lại</button><h2>Thiết lập phòng</h2><label>Tên Host<input id="hostName" value="Host Olympia" maxlength="24"></label><label>Tên các đội (mỗi dòng một đội)<textarea id="teams" rows="3">Đội 1
-Đội 2</textarea></label><label>Mật khẩu mùa giải "Tân Xuân 2027":<input id="seasonPassword" type="password" autocomplete="off" maxlength="20" required></label><button class="primary wide" id="createRoom">TẠO PHÒNG</button></section>
-<section id="playerSetup" class="panel hidden"><button class="back" data-back>← Quay lại</button><h2>Tham gia trận đấu</h2><label>Mã phòng<input id="joinCode" maxlength="8" placeholder="VD: A1B2C3" autocomplete="off"></label><label>Tên người chơi<input id="playerName" maxlength="24" placeholder="Tên của bạn"></label><label>Đội<select id="playerTeam"><option value="">Đợi tải danh sách đội…</option></select></label><button class="primary wide" id="joinRoom">THAM GIA</button></section>
-<section id="mcSetup" class="panel hidden">
-  <h2>Vào màn MC</h2>
+<body><main class="shell"><header><div class="brand"><span class="brand-main">OLYMPIA</span> <span class="brand-name">ETDAPLIU</span></div></header>
+<section id="home" class="panel entry-panel" aria-labelledby="homeTitle">
+  <h1 id="homeTitle">Bắt đầu trận đấu</h1>
+  <div class="homegrid">
+    <button class="entry-action entry-action-host home-action" id="goHost" type="button">
+      <span class="home-action-copy">
+        <span class="home-action-title">Tạo phòng Host</span>
+        <span class="home-action-description">Thiết lập và điều khiển trận đấu.</span>
+      </span>
+      <span class="home-action-arrow" aria-hidden="true">→</span>
+    </button>
+    <button class="entry-action entry-action-player home-action" id="goPlayer" type="button">
+      <span class="home-action-copy">
+        <span class="home-action-title">Tham gia phòng</span>
+        <span class="home-action-description">Vào trận đấu bằng mã phòng.</span>
+      </span>
+      <span class="home-action-arrow" aria-hidden="true">→</span>
+    </button>
+  </div>
+</section>
+<section id="hostSetup" class="panel entry-panel entry-form-panel hidden" aria-labelledby="hostSetupTitle">
+  <div class="entry-form-heading">
+    <button class="back" data-back type="button">← Quay lại</button>
+    <h2 id="hostSetupTitle">Thiết lập phòng</h2>
+  </div>
+  <label>Tên Host<input id="hostName" value="Host Olympia" maxlength="24"></label>
+  <label>Tên các đội (mỗi dòng một đội)<textarea id="teams" rows="3">Đội 1
+Đội 2</textarea></label>
+  <label>Mật khẩu mùa giải "Tân Xuân 2027":<input id="seasonPassword" type="password" autocomplete="off" maxlength="20" required></label>
+  <button class="entry-action entry-action-host entry-submit" id="createRoom" type="button">TẠO PHÒNG</button>
+</section>
+<section id="playerSetup" class="panel entry-panel entry-form-panel hidden" aria-labelledby="playerSetupTitle">
+  <div class="entry-form-heading">
+    <button class="back" data-back type="button">← Quay lại</button>
+    <h2 id="playerSetupTitle">Tham gia trận đấu</h2>
+  </div>
+  <label>Mã phòng<input id="joinCode" maxlength="8" placeholder="VD: A1B2C3" autocomplete="off"></label>
+  <label>Tên người chơi<input id="playerName" maxlength="24" placeholder="Tên của bạn"></label>
+  <label>Đội<select id="playerTeam"><option value="">Đợi tải danh sách đội…</option></select></label>
+  <button class="entry-action entry-action-player entry-submit" id="joinRoom" type="button">THAM GIA</button>
+</section>
+<section id="mcSetup" class="panel entry-panel entry-form-panel hidden" aria-labelledby="mcSetupTitle">
+  <h2 id="mcSetupTitle">Vào màn MC</h2>
   <form id="mcJoinForm">
     <label>Mật khẩu trên màn hình host<input id="mcPassword" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required></label>
-    <button class="primary wide" id="joinMc" type="submit">VÀO MÀN MC</button>
+    <button class="entry-action entry-action-host entry-submit" id="joinMc" type="submit">VÀO MÀN MC</button>
     <p id="mcJoinError" role="alert"></p>
   </form>
 </section>
-<section id="projectorSetup" class="panel hidden">
-  <h2>Vào máy chiếu</h2>
+<section id="projectorSetup" class="panel entry-panel entry-form-panel hidden" aria-labelledby="projectorSetupTitle">
+  <h2 id="projectorSetupTitle">Vào máy chiếu</h2>
   <form id="projectorJoinForm" autocomplete="off">
     <label>Mã phòng thi<input id="projectorRoomCode" type="text" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="VD: A1B2C3" autocapitalize="characters" spellcheck="false" required></label>
     <label>Mật khẩu phòng trên màn hình Host<input id="projectorPassword" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
-    <button class="primary wide" id="joinProjector" type="submit">VÀO MÁY CHIẾU</button>
+    <button class="entry-action entry-action-host entry-submit" id="joinProjector" type="submit">VÀO MÁY CHIẾU</button>
     <p id="projectorJoinError" role="alert"></p>
   </form>
 </section>
 <section id="hostView" class="hidden host-page">
-  <div class="topline host-topline"><div class="host-room-status"><div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div><div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div><span id="hostStatus" class="status">ĐANG CHỜ</span></div><div class="host-top-actions"><button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button><div class="host-round-buttons" role="group" aria-label="Chọn vòng thi"><button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button></div></div></div>
+  <div class="topline host-topline">
+    <div class="host-room-status">
+      <div class="host-brand"><span class="host-brand-name">OLYMPIA ETDAPLIU</span><span class="host-brand-role">HOST</span></div>
+      <div><div class="eyebrow">MÃ PHÒNG</div><div class="roomcode" id="hostCode">------</div></div>
+      <div><div class="eyebrow">MẬT KHẨU</div><div class="roomcode host-room-password"><span id="hostRoomPassword">------</span></div></div>
+      <span id="hostStatus" class="status">ĐANG CHỜ</span>
+    </div>
+    <div class="host-top-actions">
+      <button class="secondary" id="copyProjectorLink" type="button">COPY LINK MÁY CHIẾU</button><button class="secondary" id="copyMcLink" type="button">COPY LINK MC</button><button class="secondary" id="copyLink">COPY LINK THÍ SINH</button><button class="secondary" id="openDatabase">DATABASE</button><button class="secondary" id="openMedia">MEDIADATABASE</button><button class="secondary" type="button" popovertarget="hostLayoutOptions">BỐ CỤC</button>
+    </div>
+    <div class="host-round-buttons" role="group" aria-label="Chọn vòng thi">
+      <button class="secondary is-active" type="button" data-host-round="intro" aria-pressed="true">Intro</button><button class="secondary" type="button" data-host-round="opening" aria-pressed="false">Khởi động</button><button class="secondary" type="button" data-host-round="obstacle" aria-pressed="false">Vượt chướng ngại vật</button><button class="secondary" type="button" data-host-round="speed" aria-pressed="false">Tăng tốc</button><button class="secondary" type="button" data-host-round="finish" aria-pressed="false">Về đích</button><button class="secondary" type="button" data-host-round="bonus" aria-pressed="false">Câu hỏi phụ</button><button class="secondary" type="button" data-host-round="summary" aria-pressed="false">Tổng kết điểm</button>
+    </div>
+  </div>
   <div id="hostLayoutOptions" class="host-layout-options" popover role="group" aria-label="Hiện hoặc ẩn các vùng trên màn host">
     <label><input type="checkbox" aria-controls="hostQuestionInput" checked> Câu hỏi</label>
     <label><input type="checkbox" aria-controls="hostAnswerNote" checked> Đáp án</label>
@@ -81,7 +130,7 @@
         <div class="opening-question-settings">
           <div class="opening-mode-buttons">
             <div class="opening-timer-buttons"><button class="secondary" id="startFiveSecondTimer" type="button">5s (Z)</button><button class="secondary" id="playBlankSound" type="button">BLANK (B)</button></div>
-            <button class="secondary" id="startOpeningO27" type="button">KĐO27</button>
+            <button class="secondary" id="startOpeningO27" type="button" disabled>KĐO27</button>
           </div>
           <div class="opening-selection-fields">
             <label>Lượt thi<select id="spotlightRound" aria-label="Chọn lượt thi Khởi động"><option value="">Chọn lượt thi…</option></select></label>
@@ -91,14 +140,14 @@
           </div>
         </div>
         <div class="opening-question-controls">
-          <button class="secondary" id="startOpeningQuestions" type="button">60s KĐ</button>
+          <button class="secondary" id="startOpeningQuestions" type="button" disabled>60s KĐ</button>
           <button class="secondary" id="nextOpeningQuestion" type="button" disabled>NextQuestion (→)</button>
           <button class="secondary" id="previousOpeningQuestion" type="button" disabled>PrevQuestion (←)</button>
         </div>
         <div class="opening-answer-controls">
           <div class="opening-audio-controls">
-            <button id="openingStartSound" type="button">START</button>
-            <button id="openingEndSound" type="button">END</button>
+            <button id="openingStartSound" type="button" disabled>START</button>
+            <button id="openingEndSound" type="button" disabled>END</button>
           </div>
           <button id="openingAnswerCorrect" type="button" disabled>ĐÚNG (↑)</button>
           <button id="openingAnswerIncorrect" type="button" disabled>SAI (↓)</button>
@@ -190,17 +239,17 @@
                   <button class="secondary" type="button" data-projector-sound="cang3">Cang3</button>
                   <button class="secondary" type="button" data-projector-sound="correctDP">CorrectDP</button>
                   <button class="secondary" type="button" data-projector-sound="wrongDP">WrongDP</button>
-                  <button class="secondary" type="button" data-projector-sound="stopAllSFX">StopAllSFX</button>
+                  <button class="secondary" type="button" data-projector-sound="stopAllSFX">Stop<wbr>All<wbr>SFX</button>
                   <button class="secondary" type="button" data-projector-sound="introLmao">Lmao</button>
                 </div>
                 <div class="host-control-video-buttons" role="group" aria-label="Điều khiển video máy chiếu">
                   <button class="secondary" type="button" id="playVidVD1">VidVD1</button>
                   <button class="secondary" type="button" id="playVidVD2">VidVD2</button>
                   <button class="secondary" type="button" id="playBlank" data-projector-sound="blank">Blank</button>
-                  <button class="secondary" type="button" id="closeVideo">CloseVideo</button>
-                  <button class="secondary" type="button" id="greenScreen" aria-pressed="false">GreenScreen</button>
-                  <button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">SoundInPlayers</button>
-                  <button class="secondary" type="button" id="obsStreamScreen" aria-pressed="false">OBS<wbr>StreamScreen</button>
+                  <button class="secondary" type="button" id="closeVideo">Close<wbr>Video</button>
+                  <button class="secondary" type="button" id="greenScreen" aria-pressed="false">Green<wbr>Screen</button>
+                  <button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">Sound<wbr>InPlayers</button>
+                  <button class="secondary" type="button" id="obsStreamScreen" aria-pressed="false">OBS<wbr>Stream<wbr>Screen</button>
                   <button class="secondary" type="button" id="olympiaUi" aria-pressed="false">OlympiaUI</button>
                 </div>
               </div>
@@ -422,14 +471,10 @@
       <div id="questionDisplayMedia" class="question-display-media hidden"></div>
     </div>
     <div class="mc-message-row hidden" id="mcMessageRow">
-      <section class="mc-message-panel" id="mcMessagePanel" aria-label="Trao đổi từ host"><div id="mcMessage" role="status"></div></section>
-      <div class="mc-message-info" id="mcMessageInfo"></div>
+      <div class="mc-message-info" id="mcMessageInfo"><div class="mc-brand">OLYMPIA <span>ETDAPLIU</span></div></div>
+      <section class="mc-message-panel" id="mcMessagePanel" aria-labelledby="mcMessageTitle"><h2 id="mcMessageTitle">Trao đổi từ Host</h2><div id="mcMessage" role="status"></div></section>
     </div>
-    <section class="mc-answer-panel hidden" id="mcAnswerPanel" aria-label="Đáp án"><div id="mcAnswer" aria-live="polite"></div></section>
-    <section class="mc-submissions-panel hidden" id="mcSubmissionsPanel" aria-labelledby="mcSubmissionsTitle">
-      <h2 id="mcSubmissionsTitle">Câu trả lời của thí sinh</h2>
-      <div id="mcSubmissions"></div>
-    </section>
+    <section class="mc-answer-panel hidden" id="mcAnswerPanel" aria-labelledby="mcAnswerTitle"><h2 id="mcAnswerTitle">Đáp án</h2><div id="mcAnswer" aria-live="polite"></div></section>
     <form id="answerForm" class="answer-entry hidden">
       <label id="answerInputLabel" class="answer-entry-label" for="answerInput">Trả lời của học sinh</label>
       <textarea id="answerInput" rows="1" maxlength="500" placeholder="NHẬP ĐÁP ÁN" enterkeyhint="send" aria-labelledby="answerInputLabel" disabled></textarea>
@@ -440,7 +485,7 @@
     </form>
     <div class="last-answer">
       <span class="submitted-answer-label">TRẢ LỜI ĐÃ GỬI</span>
-      <p><span class="last-answer-label">CÂU TRẢ LỜI GẦN NHẤT: </span><span id="lastAnswerText"></span><span class="last-answer-empty">Chưa gửi câu trả lời nào.</span></p>
+      <p><span class="last-answer-label">CÂU TRẢ LỜI GẦN NHẤT: </span><span id="lastAnswerText"></span></p>
       <small id="lastAnswerTime" class="muted"></small>
     </div>
     <div class="player-bottom-controls">
@@ -454,6 +499,10 @@
       <section class="panel player-score-panel hidden" id="playerScorePanel" aria-label="Bảng điểm" tabindex="0">
         <h2>Bảng điểm</h2>
         <div id="playerScoreboard" class="players"></div>
+      </section>
+      <section class="mc-submissions-panel hidden" id="mcSubmissionsPanel" aria-labelledby="mcSubmissionsTitle">
+        <h2 id="mcSubmissionsTitle">Câu trả lời của thí sinh</h2>
+        <div id="mcSubmissions"></div>
       </section>
       <section class="panel mc-buzz-history" aria-labelledby="mcBuzzHistoryTitle">
         <div class="answerhead">
