@@ -1096,6 +1096,13 @@ body,body.player-active{background:#000040;}
 .projector-active.projector-green-screen .projector-page{background-color:#00ff00;}
 .projector-active.projector-obs-stream-screen,
 .projector-active.projector-obs-stream-screen .projector-page{background:transparent;}
+.projector-obs-stream-screen .projector-question{
+ font-size:clamp(18px,2.4vw,48px);
+ align-content:safe center;
+}
+.projector-obs-stream-screen .projector-horizontal-scores > div{
+ font-size:clamp(14px,1.8vw,36px);
+}
 
 .projector-obstacle-overlay-question .projector-obstacle-rows{visibility:hidden;}
 

@@ -1594,7 +1594,9 @@ if(role==='host'){
 updateTimer();updateIndependentTimer();}
 const projectorMode=$('projectorMode');
 projectorMode.addEventListener('change',()=>{
- if(role==='projector'&&latest)syncProjectorBackground(latest);
+ if(role!=='projector'||!latest)return;
+ syncProjectorBackground(latest);
+ fitProjectorQuestion();
 });
 function syncProjectorBackground(state){
  const green=projectorMode.value==='green';
@@ -2267,9 +2269,13 @@ function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700'}
    element.style.setProperty('font-weight','500','important');
   }
  }
+ const fitOnScreen=text.id==='projectorQuestion'&&projectorMode.value==='transparent';
  const fits=size=>{
-  measure.style.fontSize=size+'px';
-  if(allowNarrow)return measure.getBoundingClientRect().height<=height;
+  if(allowNarrow&&!fitOnScreen){
+   measure.style.fontSize=size+'px';
+   return measure.getBoundingClientRect().height<=height;
+  }
+  text.style.fontSize=size+'px';
   return text.scrollHeight<=Math.min(text.clientHeight,Math.floor(height))&&text.scrollWidth<=text.clientWidth;
  };
  let size=baseSize;
