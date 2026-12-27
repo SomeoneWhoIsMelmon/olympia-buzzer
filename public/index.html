@@ -54,6 +54,13 @@
   <form id="projectorJoinForm" autocomplete="off">
     <label>Mã phòng thi<input id="projectorRoomCode" type="text" maxlength="6" pattern="[A-Fa-f0-9]{6}" placeholder="VD: A1B2C3" autocapitalize="characters" spellcheck="false" required></label>
     <label>Mật khẩu phòng trên màn hình Host<input id="projectorPassword" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+    <label id="projectorModeLabel">Chế độ trình chiếu
+      <select id="projectorMode" aria-label="Chế độ trình chiếu">
+        <option value="normal">Normal Spectator View</option>
+        <option value="transparent">OBSStreamScreen</option>
+        <option value="green">GreenScreen</option>
+      </select>
+    </label>
     <button class="entry-action entry-action-host entry-submit" id="joinProjector" type="submit">VÀO MÁY CHIẾU</button>
     <p id="projectorJoinError" role="alert"></p>
   </form>
@@ -247,9 +254,9 @@
                   <button class="secondary" type="button" id="playVidVD2">VidVD2</button>
                   <button class="secondary" type="button" id="playBlank" data-projector-sound="blank">Blank</button>
                   <button class="secondary" type="button" id="closeVideo">Close<wbr>Video</button>
-                  <button class="secondary" type="button" id="greenScreen" aria-pressed="false">Green<wbr>Screen</button>
+                  <button class="secondary" type="button" id="allVidInPlayers" aria-pressed="false">All<wbr>Vid<wbr>InPlayers</button>
                   <button class="secondary" type="button" id="soundInPlayers" aria-pressed="false">Sound<wbr>InPlayers</button>
-                  <button class="secondary" type="button" id="obsStreamScreen" aria-pressed="false">OBS<wbr>Stream<wbr>Screen</button>
+                  <button class="secondary" type="button" data-projector-sound="clap">Clap</button>
                   <button class="secondary" type="button" id="olympiaUi" aria-pressed="false">OlympiaUI</button>
                 </div>
               </div>
@@ -387,7 +394,9 @@
   <div id="databaseQuestions" class="database-questions" aria-live="polite"></div>
 </section>
 <section id="projectorView" class="hidden projector-page">
-  <button id="projectorFullscreen" class="projector-fullscreen" type="button" aria-label="Bật âm thanh và toàn màn hình">BẬT ÂM THANH / TOÀN MÀN HÌNH</button>
+  <div id="projectorControls" class="projector-controls">
+    <button id="projectorFullscreen" class="projector-fullscreen" type="button" aria-label="Bật âm thanh và toàn màn hình">BẬT ÂM THANH / TOÀN MÀN HÌNH</button>
+  </div>
   <div id="projectorIntroMedia" class="projector-intro-media hidden" aria-hidden="true"></div>
   <div id="projectorMcName" class="projector-mc-name hidden">
     <div class="projector-mc-name-artwork">

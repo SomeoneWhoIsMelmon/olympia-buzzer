@@ -15,6 +15,7 @@ const playerPingTimeoutMs = 3000;
 const reactionWindowMs = 500;
 const reactionOpenLeadMs = 300;
 const reactionClockToleranceMs = 300;
+const correctCooldownMs = 1000;
 const defaultIntroCredits = {
   title: 'BAN TỔ CHỨC CUỘC THI XIN CHÂN THÀNH CẢM ƠN:',
   entries: [
@@ -36,7 +37,10 @@ function editableIntroCredits(credits = defaultIntroCredits) {
   const entries = Array.from({ length: introCreditSlots }, (_, index) => credits.entries[index] ?? { role: '', name: '' });
   return { ...credits, entries };
 }
-const introMediaDefaults = ['IntroKD', 'IntroVCNV', 'IntroTT', 'IntroVD', 'Intro'].map(name => {
+const introMediaNames = ['IntroKD', 'IntroVCNV', 'IntroTT', 'IntroVD', 'Intro', null, null, 'Wait'];
+const introMediaDefaults = Array.from({ length: 16 }, (_, slot) => {
+  const name = introMediaNames[slot];
+  if (!name) return null;
   const filePath = path.join(__dirname, 'public', 'DoHoa', `${name}.mp4`);
   if (!fs.existsSync(filePath)) return null;
   const data = fs.readFileSync(filePath);
@@ -105,6 +109,8 @@ function publicRoom(room) {
   return {
     code: room.code, status: room.status, duration: room.duration, question: room.question || '', playerJoinLocked: Boolean(room.playerJoinLocked),
     obstacleSolved: Boolean(room.obstacleSolved),
+    openingCorrectUntil: room.openingCorrectUntil ?? 0,
+    finishCorrectUntil: room.finishCorrectUntil ?? 0,
     finishQuestionCount: room.finishQuestionSequence?.length || 0, finishQuestionPointsSequence: (room.finishQuestionSequence || []).map(question => question.points), finishAllowFortyQuestionFour: Boolean(room.finishAllowFortyQuestionFour), finishQuestionIndex: room.finishQuestionIndex,
     finishQuestionPoints: Number.isInteger(room.finishQuestionIndex) ? room.finishQuestionSequence?.[room.finishQuestionIndex]?.points ?? null : null,
     finishEndingQuestionPoints: room.finishEndingQuestionPoints ?? null,
@@ -112,7 +118,9 @@ function publicRoom(room) {
     finishQuestionTimer: room.finishQuestionTimer || null, openingQuestionTimer: room.openingQuestionTimer || null,
     finishPlayerId: room.finishPlayerId || null, finishNshv: Boolean(room.finishNshv), finishStealPending: Boolean(room.finishStealPending),
     projectorVolume: room.projectorVolume, projectorQuestionGradient: room.projectorQuestionGradient ?? 'peach-blossom',
-    greenScreen: room.projectorBackgroundMode === 'green', obsStreamScreen: room.projectorBackgroundMode === 'transparent', olympiaUi: Boolean(room.olympiaUi),
+    olympiaUi: Boolean(room.olympiaUi),
+    allVidInPlayers: Boolean(room.allVidInPlayers), playerOverlaySound: Boolean(room.playerOverlaySound),
+    projectorAnswersVisible: Boolean(room.projectorAnswersVisible),
     speedQuestionOpened: Boolean(room.speedQuestion), speedQuestion: speedQuestionState(room), obstacleGreenScreenQuestion: Boolean(room.obstacleGreenScreenQuestion),
     buzzerWindowId: activeBuzzerWindowId(room, Date.now(), true), buzzerOpensAt: room.buzzerOpensAt ?? null, reactionBuzzerEnabled: Boolean(room.reactionBuzzerEnabled), buzzerReactionMode: Boolean(room.buzzerReactionMode), reactionJudgingUntil: room.reactionJudging?.deadline ?? null, deadline: room.deadline, openingDeadline: room.openingDeadline || null, buzzerCountdownDeadline: room.buzzerCountdownDeadline || null, winnerCountdownDeadline: room.winnerCountdownDeadline || null, buzzerAlwaysOpen: room.buzzerAlwaysOpen, winnerId: room.winnerId, buzzes: room.buzzes || [],
     spotlightRound: room.spotlightRound || '', spotlightPlayerId: room.spotlightPlayerId || null,
@@ -226,6 +234,7 @@ function cancelPlayerAnswerReveal(room) {
 }
 function hideProjectorAnswers(room) {
   cancelPlayerAnswerReveal(room);
+  room.projectorAnswersVisible = false;
   io.to(room.code).emit('projector:answer:hide');
 }
 function resetRoomAnswers(room) {
@@ -235,9 +244,9 @@ function resetRoomAnswers(room) {
 }
 function clearRoomAnswers(room) {
   resetRoomAnswers(room);
+  hideProjectorAnswers(room);
   emitRoom(room);
   emitHostAnswers(room);
-  hideProjectorAnswers(room);
 }
 function emitDatabaseQuestionsUpdate(room) {
   if (room.hostId) io.to(room.hostId).emit('host:database:questions:update', room.questions);
@@ -250,6 +259,42 @@ function emitHostSpeedQuestions(room) {
     answer: slot.answer,
     media: slot.media ? { name: slot.media.name, type: slot.media.type, size: slot.media.size } : null
   })));
+}
+function sendPlayerPresentation(room, target = `${room.code}:players`) {
+  const presentation = room.presentation;
+  if (presentation && (presentation.legacy || (room.allVidInPlayers && presentation.video))) {
+    io.to(target).emit('player:overlay:media', presentation.payload);
+  } else {
+    io.to(target).emit('player:overlay:close');
+  }
+}
+function setAllVidInPlayers(room, enabled) {
+  room.allVidInPlayers = enabled;
+  if (!enabled && !room.presentation?.legacy) room.playerOverlaySound = false;
+  if (room.presentation && !room.presentation.legacy) sendPlayerPresentation(room);
+}
+function closePresentation(room) {
+  if (!room.presentation) return;
+  const event = room.presentation.intro ? 'projector:intro:hide' : 'projector:overlay:close';
+  room.presentation = null;
+  if (!room.allVidInPlayers) room.playerOverlaySound = false;
+  io.to(`${room.code}:projector`).emit(event);
+  sendPlayerPresentation(room);
+  emitRoom(room);
+}
+function playPresentation(room, slot, intro) {
+  const media = room.introMedia[slot];
+  if (room.presentation && room.presentation.intro !== intro) closePresentation(room);
+  const payload = { ...media, playbackId: crypto.randomUUID(), startedAt: Date.now() };
+  room.presentation = {
+    payload, intro, legacy: !intro && (slot === 5 || slot === 6),
+    video: Boolean(media.youtubeId || media.type?.startsWith('video/'))
+  };
+  if (!room.allVidInPlayers) room.playerOverlaySound = false;
+  const event = intro ? 'projector:intro:media' : 'projector:overlay:media';
+  io.to(`${room.code}:projector`).emit(event, payload);
+  sendPlayerPresentation(room);
+  emitRoom(room);
 }
 function emitActiveRoundMedia(room, target) {
   const question = room.speedQuestion;
@@ -283,7 +328,7 @@ function speedQuestionState(room) {
   const devices = [...players, ...projectors];
   const ready = devices.length > 0 && devices.every(device => device.status === 'ready');
   const contestantsReady = players.length ? players.every(player => player.status === 'ready') : ready;
-  return { id: question.id, readyAt: question.readyAt ?? null, questionRevealAt: question.questionRevealAt ?? null, devices, ready, contestantsReady };
+  return { id: question.id, readyAt: question.readyAt ?? null, questionRevealAt: question.questionRevealAt ?? null, answerVisible: Boolean(question.answerVisible), devices, ready, contestantsReady };
 }
 function independentTimeRemaining(timer, now = Date.now()) {
   return timer.running ? Math.max(0, Math.min(timer.remainingMs, timer.deadline - now)) : timer.remainingMs;
@@ -584,6 +629,10 @@ io.on('connection', socket => {
     ack({ ok: true, state: publicRoom(room) });
     emitActiveRoundMedia(room, socket.id);
     emitProjectorObstacleAnswers(room, socket.id);
+    if (room.presentation) {
+      const event = room.presentation.intro ? 'projector:intro:media' : 'projector:overlay:media';
+      socket.emit(event, room.presentation.payload);
+    }
     if (room.speedQuestion) emitRoom(room);
   });
   socket.on('mc:join', ({ code: rawCode, password } = {}, ack = () => {}) => {
@@ -626,7 +675,7 @@ io.on('connection', socket => {
       buzzerAlwaysOpen: true, buzzerWindowId: null, reactionBuzzerEnabled: true, buzzerReactionMode: false, buzzerOpensAt: null, reactionJudging: null,
       playerJoinLocked: false,
       teams: Array.isArray(teams) ? teams.slice(0, 12).map(t => clean(t, 20)).filter(Boolean) : ['Đội 1', 'Đội 2'],
-      players: new Map(), answers: [], buzzes: [], questions: [], introMedia: [...introMediaDefaults, ...Array(11).fill(null)], speedQuestions: Array.from({ length: 4 }, () => ({ prompt: '', answer: '', media: null })), obstacleCourse: { rows: Array.from({ length: 4 }, () => ({ answer: '', answerCells: Array(15).fill(''), question: '' })), keyword: '', keywordQuestion: '', fullAnswer: '', media: null }, finishRounds: Array.from({ length: 4 }, () => Array.from({ length: 7 }, () => ({ question: '', answer: '' }))), finishQuestionSequence: [], finishQuestionRound: null, finishQuestionIndex: null, finishQuestionPoints: null, finishAllowFortyQuestionFour: false, finishPlayerId: null, finishStealPending: false, finishStealNshv: false, roundMode: 'intro', activeSpeedQuestionSlot: null, databaseAccessToken: null, spotlightRound: '', spotlightPlayerId: null, openingQuestionRound: '', openingQuestionIndex: null, openingQuestionMode: '', openingStartArmed: false, openingEmptyQuestionNumber: null, openingDeadline: null, openingTimer: null, openingTimerKind: null, roundStartedAt: null, status: 'waiting', deadline: null, timer: null, buzzerCountdownDeadline: null, buzzerCountdownTimer: null, winnerCountdownDeadline: null, winnerCountdownTimer: null, winnerId: null, independentTimer: { duration: 60, remainingMs: 60000, deadline: null, startedAt: null, handle: null }
+      players: new Map(), answers: [], buzzes: [], questions: [], introMedia: introMediaDefaults.slice(), speedQuestions: Array.from({ length: 4 }, () => ({ prompt: '', answer: '', media: null })), obstacleCourse: { rows: Array.from({ length: 4 }, () => ({ answer: '', answerCells: Array(15).fill(''), question: '' })), keyword: '', keywordQuestion: '', fullAnswer: '', media: null }, finishRounds: Array.from({ length: 4 }, () => Array.from({ length: 7 }, () => ({ question: '', answer: '' }))), finishQuestionSequence: [], finishQuestionRound: null, finishQuestionIndex: null, finishQuestionPoints: null, finishAllowFortyQuestionFour: false, finishPlayerId: null, finishStealPending: false, finishStealNshv: false, roundMode: 'intro', activeSpeedQuestionSlot: null, databaseAccessToken: null, spotlightRound: '', spotlightPlayerId: null, openingQuestionRound: '', openingQuestionIndex: null, openingQuestionMode: '', openingStartArmed: false, openingEmptyQuestionNumber: null, openingDeadline: null, openingTimer: null, openingTimerKind: null, roundStartedAt: null, status: 'waiting', deadline: null, timer: null, buzzerCountdownDeadline: null, buzzerCountdownTimer: null, winnerCountdownDeadline: null, winnerCountdownTimer: null, winnerId: null, independentTimer: { duration: 60, remainingMs: 60000, deadline: null, startedAt: null, handle: null }
     };
     if (!room.teams.length) room.teams = ['Đội 1', 'Đội 2'];
     room.hostResumeToken = crypto.randomBytes(32).toString('hex');
@@ -703,6 +752,7 @@ io.on('connection', socket => {
     emitRoom(room);
     measurePlayerPing(room, player);
     emitActiveRoundMedia(room, socket.id);
+    sendPlayerPresentation(room, socket.id);
   });
 
   socket.on('player:resume', ({ code: rawCode, playerId, resumeToken } = {}, ack = () => {}) => {
@@ -728,6 +778,7 @@ io.on('connection', socket => {
     emitRoom(room);
     measurePlayerPing(room, player);
     emitActiveRoundMedia(room, socket.id);
+    sendPlayerPresentation(room, socket.id);
   });
 
   socket.on('round:media:status', ({ id, status } = {}) => {
@@ -909,10 +960,13 @@ io.on('connection', socket => {
         else lockRoom(room);
       }
     }
-    if (clearAnswers) resetRoomAnswers(room);
+    if (clearAnswers) {
+      resetRoomAnswers(room);
+      hideProjectorAnswers(room);
+    }
     emitRoom(room);
     if (textOnlySpeed) emitActiveRoundMedia(room);
-    if (clearAnswers) { emitHostAnswers(room); hideProjectorAnswers(room); }
+    if (clearAnswers) emitHostAnswers(room);
     if (room.roundMode === 'bonus') io.to(`${room.code}:projector`).emit('projector:bonus:presentation', { show: true });
     ack({ ok: true });
   });
@@ -920,16 +974,22 @@ io.on('connection', socket => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
     if (room.roundMode !== 'finish') return ack({ ok: false, error: 'Hãy chọn vòng thi Về đích trước.' });
-    if (allowFortyQuestionFour !== false) return ack({ ok: false, error: 'Chốt hiện chỉ hỗ trợ khi chưa bật tùy chọn câu 40 điểm và câu số 4.' });
+    if (typeof allowFortyQuestionFour !== 'boolean') return ack({ ok: false, error: 'Tùy chọn gói câu hỏi Về đích không hợp lệ.' });
     if (!Number.isInteger(round) || round < 0 || round >= room.finishRounds.length) return ack({ ok: false, error: 'Hãy chọn lượt thi Về đích.' });
     if (typeof playerId !== 'string' || !room.players.has(playerId)) return ack({ ok: false, error: 'Hãy chọn thí sinh Về đích.' });
-    if (!Array.isArray(points) || points.length !== 3 || points.some(value => value !== 20 && value !== 30)) {
-      return ack({ ok: false, error: 'Hãy chọn mức điểm cho đủ ba câu đầu tiên.' });
+    const count = allowFortyQuestionFour ? 4 : 3;
+    const allowedPoints = allowFortyQuestionFour ? [20, 30, 40] : [20, 30];
+    if (!Array.isArray(points) || points.length !== count || points.some(value => !allowedPoints.includes(value))) {
+      return ack({ ok: false, error: `Hãy chọn mức điểm hợp lệ cho đủ ${count} câu.` });
     }
-    const pointOffsets = { 20: 0, 30: 3 };
-    const selectedQuestions = points.map((value, questionIndex) =>
-      room.finishRounds[round][pointOffsets[value] + questionIndex]
+    const bank = room.finishRounds[round];
+    const queues = { 20: bank.slice(0, 3), 30: bank.slice(3, 6), 40: bank.slice(6, 7) };
+    const selectedQuestions = points.map((value, index) =>
+      allowFortyQuestionFour ? queues[value].shift() : queues[value][index]
     );
+    if (selectedQuestions.includes(undefined)) {
+      return ack({ ok: false, error: 'Mỗi gói có tối đa 3 câu 20 điểm, 3 câu 30 điểm và 1 câu 40 điểm.' });
+    }
     if (selectedQuestions.some(item => !item?.question?.trim() || !item?.answer?.trim())) {
       return ack({ ok: false, error: 'Câu hỏi hoặc đáp án được chọn chưa có trong Database.' });
     }
@@ -1004,13 +1064,14 @@ io.on('connection', socket => {
     if (room.finishNshv) io.to(room.code).emit('projector:audio', { type: 'nshv' });
     emitRoom(room); ack({ ok: true, finishNshv: room.finishNshv });
   });
-  socket.on('host:finish:start', ({ playerId } = {}, ack = () => {}) => {
+  socket.on('host:finish:start', ({ playerId, allowFortyQuestionFour = false } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
     if (room.roundMode !== 'finish' || typeof playerId !== 'string' || !room.players.has(playerId)) return ack({ ok: false, error: 'Hãy chọn thí sinh Về đích.' });
     if (room.finishSelectionResetTimer) room.finishQuestionRound = null;
     cancelFinishSelectionReset(room);
     room.finishPlayerId = playerId;
+    room.finishAllowFortyQuestionFour = allowFortyQuestionFour === true;
     room.finishNshv = false;
     room.finishStealPending = false;
     room.finishStealNshv = false;
@@ -1024,6 +1085,10 @@ io.on('connection', socket => {
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
     if (room.roundMode !== 'finish' || !room.finishPlayerId || !Number.isInteger(room.finishQuestionIndex)) return ack({ ok: false, error: 'Hãy bắt đầu lượt Về đích và hiển thị câu hỏi trước.' });
     if (typeof correct !== 'boolean') return ack({ ok: false, error: 'Kết quả chấm không hợp lệ.' });
+    const correctButton = correct && buzzerPlayerId === undefined;
+    if (correctButton && Date.now() < room.finishCorrectUntil) {
+      return ack({ ok: false, error: 'Vui lòng đợi 1 giây giữa hai lần bấm Đúng.' });
+    }
     if (buzzerPlayerId !== undefined && (!room.finishStealPending || buzzerPlayerId !== (room.buzzerAlwaysOpen ? room.buzzes[0]?.playerId : room.winnerId))) return ack({ ok: false, error: 'Lượt bấm chuông này không còn cần chấm.' });
     if (room.finishStealPending) {
       const buzzerWinnerId = room.buzzerAlwaysOpen ? room.buzzes[0]?.playerId : room.winnerId;
@@ -1033,6 +1098,7 @@ io.on('connection', socket => {
       const question = room.finishQuestionSequence[room.finishQuestionIndex];
       if (!player || !primary || !question || !Number.isInteger(question.points)) return ack({ ok: false, error: 'Không tìm thấy thí sinh hoặc điểm câu hỏi.' });
       const delta = correct ? question.points : -Math.floor(question.points / 2);
+      if (correctButton) room.finishCorrectUntil = Date.now() + correctCooldownMs;
       player.score = Math.max(-9999, Math.min(9999, player.score + delta));
       if (correct && !room.finishStealNshv) primary.score = Math.max(-9999, Math.min(9999, primary.score - question.points));
       room.finishStealPending = false;
@@ -1048,7 +1114,10 @@ io.on('connection', socket => {
     const question = room.finishQuestionSequence[room.finishQuestionIndex];
     if (!player || !question || !Number.isInteger(question.points)) return ack({ ok: false, error: 'Không tìm thấy thí sinh hoặc điểm câu hỏi.' });
     let delta = 0;
-    if (correct) delta = question.points * (room.finishNshv ? 2 : 1);
+    if (correct) {
+      room.finishCorrectUntil = Date.now() + correctCooldownMs;
+      delta = question.points * (room.finishNshv ? 2 : 1);
+    }
     else if (room.finishNshv) delta = -question.points;
     room.finishStealNshv = Boolean(room.finishNshv);
     room.finishNshv = false;
@@ -1116,6 +1185,9 @@ io.on('connection', socket => {
       resetSpeedQuestion(room, speedPrompt, speedSlotData?.media);
     }
     room.roundMode = round;
+    if (round !== 'intro' && round !== 'finish' && room.allVidInPlayers) {
+      setAllVidInPlayers(room, false);
+    }
     room.obstacleSolved = false;
     prepareBuzzerWindow(room);
     room.answersGraded = false;
@@ -1131,6 +1203,7 @@ io.on('connection', socket => {
       player.obstacleBuzzJudged = false;
       player.obstacleRetryId = null;
     }
+    if (room.presentation?.intro || round === 'intro') closePresentation(room);
     if (round === 'intro') io.to(`${room.code}:projector`).emit('projector:video:stop');
     if (round !== 'intro') io.to(`${room.code}:projector`).emit('projector:intro:hide');
     if (round === 'obstacle') { room.obstacleVerdicts = {}; room.obstacleStarted = false; room.obstacleSelectedRow = null; room.obstacleRowsSelected.clear(); room.obstaclePictureOpen = false; room.obstaclePictureRevealed.clear(); room.obstaclePictureEverRevealed.clear(); room.obstacleBuzzOrder = []; room.buzzes = []; for (const player of room.players.values()) { player.buzzedAt = null; player.obstacleBuzzed = false; player.obstacleBuzzUsed = false; player.obstacleBuzzJudged = false; } }
@@ -1177,16 +1250,6 @@ io.on('connection', socket => {
     } else return ack({ ok: false, error: 'Lệnh không hợp lệ.' });
     ack({ ok: true });
   });
-  for (const [event, mode] of [['host:green-screen:toggle', 'green'], ['host:obs-stream-screen:toggle', 'transparent']]) {
-    socket.on(event, (_payload, ack = () => {}) => {
-      const room = rooms.get(socket.data.roomCode);
-      if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });
-      const enabled = room.projectorBackgroundMode !== mode;
-      room.projectorBackgroundMode = enabled ? mode : null;
-      emitRoom(room);
-      ack({ ok: true, enabled });
-    });
-  }
   socket.on('host:olympia-ui:toggle', (_payload, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
@@ -1194,37 +1257,40 @@ io.on('connection', socket => {
     emitRoom(room);
     ack({ ok: true, enabled: room.olympiaUi });
   });
+  socket.on('host:overlay:all-videos', (_payload, ack = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
+    setAllVidInPlayers(room, !room.allVidInPlayers);
+    emitRoom(room);
+    ack({ ok: true, enabled: room.allVidInPlayers });
+  });
   socket.on('host:overlay:play', ({ slot } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });
     if (![5, 6, 7].includes(slot)) return ack({ ok: false, error: 'Invalid media slot.' });
     const media = room.introMedia[slot];
     if (!media) return ack({ ok: false, error: 'Chưa có media trong MediaDatabase.' });
-    io.to(`${room.code}:projector`).emit('projector:overlay:media', media);
-    room.playerOverlayActive = slot === 5 || slot === 6;
-    room.playerOverlaySound = false;
-    if (room.playerOverlayActive) io.to(`${room.code}:players`).emit('player:overlay:media', media);
-    else io.to(`${room.code}:players`).emit('player:overlay:close');
-    io.to(room.code).emit('overlay:player-sound', false);
+    playPresentation(room, slot, false);
     ack({ ok: true });
   });
   socket.on('host:overlay:player-sound', (_payload, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });
-    if (!room.playerOverlayActive) return ack({ ok: false, error: 'Hãy phát VidVD1 hoặc VidVD2 trước.' });
+    if (!room.allVidInPlayers && !room.presentation?.legacy) return ack({ ok: false, error: 'Hãy phát VidVD1 hoặc VidVD2 trước.' });
     room.playerOverlaySound = !room.playerOverlaySound;
-    io.to(room.code).emit('overlay:player-sound', room.playerOverlaySound);
+    emitRoom(room);
     ack({ ok: true });
   });
   socket.on('host:overlay:close', (_payload, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });
-    io.to(`${room.code}:projector`).emit('projector:overlay:close');
-    room.playerOverlayActive = false;
-    room.playerOverlaySound = false;
-    io.to(`${room.code}:players`).emit('player:overlay:close');
-    io.to(room.code).emit('overlay:player-sound', false);
+    closePresentation(room);
     ack({ ok: true });
+  });
+  socket.on('projector:video:ended', ({ playbackId } = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'projector' || !socket.rooms.has(`${room.code}:projector`)) return;
+    if (room.presentation?.video && room.presentation.payload.playbackId === playbackId) closePresentation(room);
   });
   socket.on('host:intro:play', ({ slot } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
@@ -1233,7 +1299,7 @@ io.on('connection', socket => {
     if (!Number.isInteger(slot) || slot < 0 || slot >= room.introMedia.length) return ack({ ok: false, error: 'Ô Intro không hợp lệ.' });
     const media = room.introMedia[slot];
     if (!media) return ack({ ok: false, error: 'Chưa có media cho Intro này trong MEDIADATABASE.' });
-    io.to(`${room.code}:projector`).emit('projector:intro:media', media);
+    playPresentation(room, slot, true);
     ack({ ok: true });
   });
   socket.on('host:speed:answer-media', ({ index } = {}, ack = () => {}) => {
@@ -1245,6 +1311,7 @@ io.on('connection', socket => {
     if (!media.type.startsWith('image/')) return ack({ ok: false, error: 'Media đáp án phải là ảnh.' });
     if (!speedProjectorSockets(room)?.size) return ack({ ok: false, error: 'Chưa có máy chiếu kết nối vào phòng.' });
     const timeout = 20_000;
+    const question = room.speedQuestion;
     const image = { name: media.name, type: media.type, data: media.data, expiresAt: Date.now() + timeout };
     io.to(`${room.code}:projector`).timeout(timeout).emit('projector:speed:answer-media', image, (error, responses) => {
       const displayed = responses.filter(response => response?.ok).length;
@@ -1253,6 +1320,10 @@ io.on('connection', socket => {
         return ack({ ok: false, error: message || 'Máy chiếu chưa xác nhận hiển thị ảnh đáp án.' });
       }
       const warning = error || displayed < responses.length ? 'Một số máy chiếu chưa hiển thị được ảnh đáp án.' : null;
+      if (question && question === room.speedQuestion) {
+        question.answerVisible = true;
+        emitRoom(room);
+      }
       ack({ ok: true, warning });
     });
   });
@@ -1495,6 +1566,10 @@ io.on('connection', socket => {
     if (result === 'correct') {
       if (commonRound && points !== 10) return ack({ ok: false, error: 'Lượt chung chỉ cộng 10 điểm khi trả lời đúng.' });
       if (points !== 10 && points !== 30) return ack({ ok: false, error: 'Số điểm cộng không hợp lệ.' });
+      if (Date.now() < room.openingCorrectUntil) {
+        return ack({ ok: false, error: 'Vui lòng đợi 1 giây giữa hai lần bấm Đúng.' });
+      }
+      room.openingCorrectUntil = Date.now() + correctCooldownMs;
       player.score = Math.max(-9999, Math.min(9999, player.score + points));
       emitRoom(room);
     } else if (commonRound) {
@@ -1539,7 +1614,7 @@ io.on('connection', socket => {
   socket.on('host:opening:audio', ({ type, clickedAt } = {}, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
-    if (!['start', 'end', 'opening', 'blank', 'vcnv15', 'tt20', 'tt30', 'tt40', 'speedQuestionOpen', 'showAnswerVCNV', 'showAnswerTT', 'correctHN', 'wrongHN', 'pickHNCombined', 'openHN', 'openAll', 'openPiece', 'roundStartKD', 'roundStartVCNV', 'roundStartTT', 'roundStartVD', 'win', 'cang1', 'cang2', 'cang3', 'correctDP', 'wrongDP', 'introMC', 'introContestants', 'introCV1', 'introCV2', 'introCV3', 'introCV4', 'introAward', 'introDLDN', 'introEndShow', 'introRank2', 'introRank3', 'introRank4', 'introLmao', 'stopAllSFX'].includes(type)) return ack({ ok: false, error: 'Lệnh âm thanh không hợp lệ.' });
+    if (!['start', 'end', 'opening', 'blank', 'vcnv15', 'tt20', 'tt30', 'tt40', 'speedQuestionOpen', 'showAnswerVCNV', 'showAnswerTT', 'correctHN', 'wrongHN', 'pickHNCombined', 'openHN', 'openAll', 'openPiece', 'roundStartKD', 'roundStartVCNV', 'roundStartTT', 'roundStartVD', 'win', 'clap', 'cang1', 'cang2', 'cang3', 'correctDP', 'wrongDP', 'introMC', 'introContestants', 'introCV1', 'introCV2', 'introCV3', 'introCV4', 'introAward', 'introDLDN', 'introEndShow', 'introRank2', 'introRank3', 'introRank4', 'introLmao', 'stopAllSFX'].includes(type)) return ack({ ok: false, error: 'Lệnh âm thanh không hợp lệ.' });
     if (['start', 'end'].includes(type) && (room.roundMode !== 'opening' || !room.spotlightRound || !room.questions.some(question => question.round === room.spotlightRound))) {
       return ack({ ok: false, error: 'Hãy chọn lượt thi Khởi động trước.' });
     }
@@ -1719,7 +1794,7 @@ io.on('connection', socket => {
   socket.on('host:answer:reveal', (_payload, ack = () => {}) => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
-    if (room.roundMode === 'obstacle') { room.obstacleGreenScreenQuestion = false; emitRoom(room); }
+    if (room.roundMode === 'obstacle') room.obstacleGreenScreenQuestion = false;
     const answers = [...room.players.values()]
       .filter(player => player.latestAnswer && (room.roundMode !== 'bonus' || room.bonusPlayerIds?.includes(player.id)))
       .map(player => ({
@@ -1732,6 +1807,8 @@ io.on('connection', socket => {
         gradedCorrect: typeof player.latestAnswer.gradedCorrect === 'boolean' ? player.latestAnswer.gradedCorrect : null
       }))
       .sort((a, b) => a.elapsedMs - b.elapsedMs || a.submittedAt - b.submittedAt);
+    room.projectorAnswersVisible = true;
+    emitRoom(room);
     io.to(`${room.code}:projector`).emit('player:answer:reveal', { answers });
     cancelPlayerAnswerReveal(room);
     room.playerAnswerRevealTimer = setTimeout(() => {
@@ -1791,6 +1868,7 @@ io.on('connection', socket => {
     const room = rooms.get(socket.data.roomCode);
     if (!isHost(room)) return ack({ ok: false, error: 'Không có quyền Host.' });
     hideProjectorAnswers(room);
+    emitRoom(room);
     ack({ ok: true });
   });
   socket.on('host:database:get', (_payload, ack = () => {}) => {
