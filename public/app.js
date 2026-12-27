@@ -174,7 +174,24 @@ function startProjectorOpeningMusic(type,buffer){
  projectorOpeningMusicSource=source;
  source.start();
 }
-async function unlockProjectorAudio(){if(role!=='projector')return;try{const context=audioCtx||(audioCtx=new (window.AudioContext||window.webkitAudioContext)());await context.resume();await Promise.all(['buzz','correct','wrong','start','end','opening','vcnv15','tt20','tt30','tt40','speedQuestionOpen','showAnswerVCNV','showAnswerTT',...Object.keys(finishAudioFiles)].map(loadProjectorAudio));projectorAudioReady=true;playNextProjectorAudio();syncProjectorOpeningMusic(latest,true);toast('Âm thanh máy chiếu đã bật.');}catch(error){projectorAudioReady=false;toast(`Không thể bật âm thanh máy chiếu: ${error.message}`);}}
+function resumeProjectorAudio(){
+ const context=audioCtx||(audioCtx=new (window.AudioContext||window.webkitAudioContext)());
+ return context.resume();
+}
+async function unlockProjectorAudio({silent=false}={}){
+ if(role!=='projector')return;
+ try{
+  await resumeProjectorAudio();
+  await Promise.all(['buzz','correct','wrong','start','end','opening','vcnv15','tt20','tt30','tt40','speedQuestionOpen','showAnswerVCNV','showAnswerTT',...Object.keys(finishAudioFiles)].map(loadProjectorAudio));
+  projectorAudioReady=true;
+  playNextProjectorAudio();
+  syncProjectorOpeningMusic(latest,true);
+  if(!silent)toast('Âm thanh máy chiếu đã bật.');
+ }catch(error){
+  projectorAudioReady=false;
+  toast(`Không thể bật âm thanh máy chiếu: ${error.message}`);
+ }
+}
 function emitAck(event,data={}){
  if(role==='host'&&(!socket.connected||hostConnectionId!==socket.id)){
   return Promise.resolve({ok:false,error:'Đang kết nối lại vào phòng Host.'});
@@ -2244,10 +2261,10 @@ function renderProjector(state,previous){
  if(state.question||!endingRound)$('projectorQuestion').textContent=state.question||'';
  fitProjectorQuestion();const board=$('projectorScoreboard');board.innerHTML='';const projectorPlayerBoard=$('projectorPlayerScoreboard');projectorPlayerBoard.innerHTML='';const fastestId=state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;const players=scoreboardPlayers(state);if(!players.length){const empty=document.createElement('p');empty.className='projector-empty';empty.textContent='Đang chờ thí sinh';board.append(empty);const playerEmpty=document.createElement('p');playerEmpty.className='muted';playerEmpty.textContent='Đang chờ thí sinh';projectorPlayerBoard.append(playerEmpty);}else{players.forEach(p=>{const row=document.createElement('div');row.className='projector-player';if(p.id===fastestId)row.classList.add('fastest-buzzer');const identity=document.createElement('div');identity.className='projector-player-identity';const name=document.createElement('strong');name.textContent=p.name;identity.append(name);const score=document.createElement('strong');score.className='projector-player-score';score.textContent=p.score;row.append(identity,score);board.append(row);projectorPlayerBoard.append(scoreRow(p,false,p.id===fastestId));});}scaleProjectorScoreboard();renderPlayerQuestion(state);applySpotlightClass(projectorPlayerBoard,players);}
 function fastestBuzzerId(buzzes=[]){return buzzes[0]?.playerId||null;}
-function fitQuestionText(text,container=text,{allowNarrow=true,fontFamily='Arial, sans-serif',fontWeight='700'}={}){
+function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700'}={}){
  if(!text||!container||!container.clientWidth||!container.clientHeight)return;
  text.style.removeProperty('font-size');
- text.style.setProperty('font-family',fontFamily,'important');
+ text.style.setProperty('font-family','Arial, sans-serif','important');
  text.style.setProperty('font-weight',fontWeight,'important');
  const styles=getComputedStyle(text),containerStyles=getComputedStyle(container);
  const width=container.clientWidth-parseFloat(containerStyles.paddingLeft)-parseFloat(containerStyles.paddingRight);
@@ -2297,13 +2314,7 @@ document.fonts.load('500 27px "Barlow Condensed"').then(()=>{
  fitProjectorObstacleQuestion();
  fitPlayerQuestion();
 }).catch(error=>console.warn('Could not load Barlow Condensed:',error));
-function fitProjectorQuestion(){
- const question=$('projectorQuestion');
- const options=projectorMode.value==='transparent'
-  ? {fontFamily:'"Arial Black", Arial, sans-serif',fontWeight:'900'}
-  : {};
- fitQuestionText(question,question,options);
-}
+function fitProjectorQuestion(){fitQuestionText($('projectorQuestion'));}
 function fitProjectorSpeedLayout(){
  const layout=$('projectorPlayerQuestion');
  if(!layout.classList.contains('round-media-active')||!layout.clientHeight)return;
@@ -3001,14 +3012,33 @@ function leaveProjectorSession(){
  updateTimer();
  show('projectorSetup');
 }
-function joinProjector(credentials){
+function prepareObsPlayback(){
+ // Browser permissions must be requested during the form's user gesture.
+ try{
+  resumeProjectorAudio().catch(error=>console.warn('Không thể khởi động âm thanh máy chiếu:',error));
+ }catch(error){
+  console.warn('Không thể khởi động âm thanh máy chiếu:',error);
+ }
+ if(document.fullscreenElement||!document.fullscreenEnabled)return null;
+ return document.documentElement.requestFullscreen().catch(error=>{
+  console.warn('Không thể bật toàn màn hình:',error);
+ });
+}
+function joinProjector(credentials,autoStart=false){
  const button=$('joinProjector'),error=$('projectorJoinError');
  if(!socket.connected){error.textContent='Đang chờ kết nối máy chủ.';return;}
  const connectionId=socket.id;
  button.disabled=true;
  error.textContent='';
+ const fullscreenRequest=autoStart?prepareObsPlayback():null;
  socket.timeout(5000).emit('projector:join',credentials,(timeout,result)=>{
   button.disabled=false;
+  if(autoStart&&(timeout||!result?.ok||socket.id!==connectionId)){
+   if(fullscreenRequest)fullscreenRequest.then(()=>{
+    if(!projectorSession&&document.fullscreenElement===document.documentElement)document.exitFullscreen().catch(()=>{});
+   });
+   audioCtx?.suspend().catch(()=>{});
+  }
   if(socket.id!==connectionId)return;
   if(timeout){
    if(projectorSession===credentials){
@@ -3031,12 +3061,16 @@ function joinProjector(credentials){
   $('projectorControls').prepend(projectorMode);
   show('projectorView');
   render(result.state);
+  if(autoStart)unlockProjectorAudio({silent:true});
   loadProjectorMcName();
  });
 }
 $('projectorJoinForm').addEventListener('submit',event=>{
  event.preventDefault();
- if(!$('joinProjector').disabled)joinProjector({code:$('projectorRoomCode').value,password:$('projectorPassword').value});
+ if(!$('joinProjector').disabled)joinProjector({
+  code:$('projectorRoomCode').value,
+  password:$('projectorPassword').value
+ },projectorMode.value==='transparent');
 });
 if(isProjectorPage){
  if(location.pathname!==projectorPath||location.search||location.hash)history.replaceState(null,'',projectorPath);
