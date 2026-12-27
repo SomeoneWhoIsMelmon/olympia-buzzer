@@ -2244,10 +2244,10 @@ function renderProjector(state,previous){
  if(state.question||!endingRound)$('projectorQuestion').textContent=state.question||'';
  fitProjectorQuestion();const board=$('projectorScoreboard');board.innerHTML='';const projectorPlayerBoard=$('projectorPlayerScoreboard');projectorPlayerBoard.innerHTML='';const fastestId=state.buzzerAlwaysOpen?fastestBuzzerId(state.buzzes):state.winnerId;const players=scoreboardPlayers(state);if(!players.length){const empty=document.createElement('p');empty.className='projector-empty';empty.textContent='Đang chờ thí sinh';board.append(empty);const playerEmpty=document.createElement('p');playerEmpty.className='muted';playerEmpty.textContent='Đang chờ thí sinh';projectorPlayerBoard.append(playerEmpty);}else{players.forEach(p=>{const row=document.createElement('div');row.className='projector-player';if(p.id===fastestId)row.classList.add('fastest-buzzer');const identity=document.createElement('div');identity.className='projector-player-identity';const name=document.createElement('strong');name.textContent=p.name;identity.append(name);const score=document.createElement('strong');score.className='projector-player-score';score.textContent=p.score;row.append(identity,score);board.append(row);projectorPlayerBoard.append(scoreRow(p,false,p.id===fastestId));});}scaleProjectorScoreboard();renderPlayerQuestion(state);applySpotlightClass(projectorPlayerBoard,players);}
 function fastestBuzzerId(buzzes=[]){return buzzes[0]?.playerId||null;}
-function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700'}={}){
+function fitQuestionText(text,container=text,{allowNarrow=true,fontFamily='Arial, sans-serif',fontWeight='700'}={}){
  if(!text||!container||!container.clientWidth||!container.clientHeight)return;
  text.style.removeProperty('font-size');
- text.style.setProperty('font-family','Arial, sans-serif','important');
+ text.style.setProperty('font-family',fontFamily,'important');
  text.style.setProperty('font-weight',fontWeight,'important');
  const styles=getComputedStyle(text),containerStyles=getComputedStyle(container);
  const width=container.clientWidth-parseFloat(containerStyles.paddingLeft)-parseFloat(containerStyles.paddingRight);
@@ -2297,7 +2297,13 @@ document.fonts.load('500 27px "Barlow Condensed"').then(()=>{
  fitProjectorObstacleQuestion();
  fitPlayerQuestion();
 }).catch(error=>console.warn('Could not load Barlow Condensed:',error));
-function fitProjectorQuestion(){fitQuestionText($('projectorQuestion'));}
+function fitProjectorQuestion(){
+ const question=$('projectorQuestion');
+ const options=projectorMode.value==='transparent'
+  ? {fontFamily:'"Arial Black", Arial, sans-serif',fontWeight:'900'}
+  : {};
+ fitQuestionText(question,question,options);
+}
 function fitProjectorSpeedLayout(){
  const layout=$('projectorPlayerQuestion');
  if(!layout.classList.contains('round-media-active')||!layout.clientHeight)return;

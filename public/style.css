@@ -1097,8 +1097,9 @@ body,body.player-active{background:#000040;}
 .projector-active.projector-obs-stream-screen,
 .projector-active.projector-obs-stream-screen .projector-page{background:transparent;}
 .projector-obs-stream-screen .projector-question{
- font-size:clamp(18px,2.4vw,48px);
- align-content:safe center;
+ font-size:clamp(16px,1.875vw,34px);
+ text-align:left;
+ align-content:start;
 }
 .projector-obs-stream-screen .projector-horizontal-scores > div{
  font-size:clamp(14px,1.8vw,36px);
