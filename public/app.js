@@ -2286,7 +2286,7 @@ function fitQuestionText(text,container=text,{allowNarrow=true,fontWeight='700'}
    element.style.setProperty('font-weight','500','important');
   }
  }
- const fitOnScreen=text.id==='projectorQuestion'&&projectorMode.value==='transparent';
+ const fitOnScreen=text.id==='projectorQuestion';
  const fits=size=>{
   if(allowNarrow&&!fitOnScreen){
    measure.style.fontSize=size+'px';
