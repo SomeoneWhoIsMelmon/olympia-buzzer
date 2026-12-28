@@ -285,7 +285,12 @@ function closePresentation(room) {
 function playPresentation(room, slot, intro) {
   const media = room.introMedia[slot];
   if (room.presentation && room.presentation.intro !== intro) closePresentation(room);
-  const payload = { ...media, playbackId: crypto.randomUUID(), startedAt: Date.now() };
+  const payload = { ...media, playbackId: crypto.randomUUID(), startedAt: intro ? null : Date.now() };
+  if (intro && media === introMediaDefaults[slot]) {
+    // Let the browser request MP4 ranges instead of waiting for the entire Socket.IO attachment.
+    delete payload.data;
+    payload.src = `/DoHoa/${media.name}`;
+  }
   room.presentation = {
     payload, intro, legacy: !intro && (slot === 5 || slot === 6),
     video: Boolean(media.youtubeId || media.type?.startsWith('video/'))
@@ -1286,6 +1291,14 @@ io.on('connection', socket => {
     if (!isHost(room)) return ack({ ok: false, error: 'Host access required.' });
     closePresentation(room);
     ack({ ok: true });
+  });
+  socket.on('projector:video:started', ({ playbackId } = {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    if (!room || socket.data.role !== 'projector' || !socket.rooms.has(`${room.code}:projector`)) return;
+    const presentation = room.presentation;
+    if (presentation?.video && presentation.payload.playbackId === playbackId && presentation.payload.startedAt === null) {
+      presentation.payload.startedAt = Date.now();
+    }
   });
   socket.on('projector:video:ended', ({ playbackId } = {}) => {
     const room = rooms.get(socket.data.roomCode);

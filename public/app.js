@@ -2073,7 +2073,7 @@ socket.on('projector:intro:mc-name',({hostName,showAt,serverTime}={})=>{
  },Math.max(0,showAt-now));
 });
 socket.on('projector:intro:media',media=>{
- if(role!=='projector'||(!media?.data&&!media?.youtubeId))return;
+ if(role!=='projector'||(!media?.data&&!media?.youtubeId&&!media?.src))return;
  hideProjectorCredits();
  const container=$('projectorIntroMedia');
  hideProjectorIntroMedia();
@@ -3274,7 +3274,12 @@ function presentationEnded(media){
 }
 function showPresentationMedia(content,media){
  const player=role==='player';
- const position=()=>Math.max(0,(displayNow()-media.startedAt)/1000);
+ const position=()=>media.startedAt==null?0:Math.max(0,(displayNow()-media.startedAt)/1000);
+ function reportStart(){
+  if(player||media.startedAt!==null)return;
+  media.startedAt=displayNow();
+  socket.emit('projector:video:started',{playbackId:media.playbackId});
+ }
  if(media.youtubeId){
   const iframe=createYouTubePlayer(media.youtubeId);
   const url=new URL(iframe.src);
@@ -3305,7 +3310,10 @@ function showPresentationMedia(content,media){
     },
     onStateChange:({data})=>{
      if(!iframe.isConnected)return;
-     if(data===YT.PlayerState.PLAYING)content.querySelector('button')?.remove();
+     if(data===YT.PlayerState.PLAYING){
+      reportStart();
+      content.querySelector('button')?.remove();
+     }
      if(data===YT.PlayerState.ENDED)presentationEnded(media);
     }
    }});
@@ -3313,13 +3321,14 @@ function showPresentationMedia(content,media){
   return;
  }
  const element=document.createElement(media.type.startsWith('video/')?'video':'img');
- element.src=URL.createObjectURL(new Blob([media.data],{type:media.type}));
+ element.src=media.src||URL.createObjectURL(new Blob([media.data],{type:media.type}));
  content.append(element);
  if(element instanceof HTMLVideoElement){
   element.preload='auto';
   element.playsInline=true;
   element.muted=player&&!latest.playerOverlaySound;
   element.volume=player?1:projectorVolume;
+  element.addEventListener('playing',reportStart,{once:true});
   element.addEventListener('ended',()=>presentationEnded(media),{once:true});
   element.addEventListener('loadedmetadata',()=>{
    if(!element.isConnected)return;
